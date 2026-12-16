@@ -27,9 +27,12 @@ ENV PATH="/opt/venv/bin:${PATH}"
 COPY . .
 
 RUN node --check server.js \
+    && node --check app.js \
     && node --check video-export.js \
+    && node --check preview-input.js \
     && python3 -m py_compile youtube_download.py instagram_download.py download_progress.py \
-    && ffmpeg -version >/dev/null
+    && ffmpeg -version >/dev/null \
+    && npm test
 
 EXPOSE 8080
 
