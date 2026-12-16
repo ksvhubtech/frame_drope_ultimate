@@ -161,7 +161,8 @@ test('previews use validated links and return inline media without starting a do
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
-  const post = url => fetch(`http://127.0.0.1:${server.address().port}/api/preview`, {
+  const client = browserClient(`http://127.0.0.1:${server.address().port}`);
+  const post = url => client('/api/preview', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url })
   });
   assert.equal((await post('https://example.com/movie.mp4')).status, 400);
@@ -197,7 +198,8 @@ test('delivers the cover and first video bytes before rendering finishes, then r
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
-  const post = (path, url = video) => fetch(`http://127.0.0.1:${server.address().port}/api/preview${path}`, {
+  const client = browserClient(`http://127.0.0.1:${server.address().port}`);
+  const post = (path, url = video) => client(`/api/preview${path}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }),
     signal: AbortSignal.timeout(4000)
   });
@@ -241,11 +243,11 @@ test('exposes YouTube transfer progress only while a download is running', async
     await new Promise(resolve => server.close(resolve));
     if (directory) await fs.rm(directory, { recursive: true, force: true });
   });
-  const base = `http://127.0.0.1:${server.address().port}/api/download`;
-  const start = await fetch(base, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+  const client = browserClient(`http://127.0.0.1:${server.address().port}`);
+  const start = await client('/api/download', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ url: video }) });
   const { id } = await start.json();
-  const status = () => fetch(`${base}/${id}`).then(r => r.json());
+  const status = () => client(`/api/download/${id}`).then(r => r.json());
   assert.match((await status()).progress, /42%/);
   release();
   let failure;
@@ -285,12 +287,12 @@ test('history exposes source, title and real ETA; cancellation keeps the slot un
     await new Promise(resolve => server.close(resolve));
     for (const directory of directories) await fs.rm(directory, { recursive: true, force: true });
   });
-  const base = `http://127.0.0.1:${server.address().port}/api/download`;
-  const start = () => fetch(base, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+  const client = browserClient(`http://127.0.0.1:${server.address().port}`);
+  const start = () => client('/api/download', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ url: video }) });
   const { id } = await (await start()).json();
-  const status = () => fetch(`${base}/${id}`).then(response => response.json());
-  const history = await (await fetch(base)).json();
+  const status = () => client(`/api/download/${id}`).then(response => response.json());
+  const history = await (await client('/api/download')).json();
   assert.equal(history.jobs[0].id, id);
   assert.equal(history.jobs[0].url, video);
   assert.equal(history.jobs[0].title, 'The sample video');
@@ -298,9 +300,9 @@ test('history exposes source, title and real ETA; cancellation keeps the slot un
   assert.equal(history.jobs[0].directory, undefined);
   report('Combining streams...');
   assert.equal((await status()).etaSeconds, null, 'merging has no transfer ETA');
-  const badOrigin = await fetch(`${base}/${id}`, { method: 'DELETE', headers: { Origin: 'https://other.invalid' } });
+  const badOrigin = await client(`/api/download/${id}`, { method: 'DELETE', headers: { Origin: 'https://other.invalid' } });
   assert.equal(badOrigin.status, 403);
-  assert.equal((await fetch(`${base}/${id}`, { method: 'DELETE' })).status, 202);
+  assert.equal((await client(`/api/download/${id}`, { method: 'DELETE' })).status, 202);
   assert.equal((await status()).status, 'cancelling');
   assert.equal((await start()).status, 409);
   release();
@@ -319,8 +321,8 @@ test('history exposes source, title and real ETA; cancellation keeps the slot un
     await new Promise(resolve => setTimeout(resolve, 10));
   }
   await assert.rejects(fs.access(directories[0]), { code: 'ENOENT' });
-  assert.equal((await fetch(`${base}/${id}/file`)).status, 409);
-  assert.equal((await fetch(`${base}/${id}`, { method: 'DELETE' })).status, 200);
+  assert.equal((await client(`/api/download/${id}/file`)).status, 409);
+  assert.equal((await client(`/api/download/${id}`, { method: 'DELETE' })).status, 200);
   assert.equal((await start()).status, 202);
 });
 
