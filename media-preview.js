@@ -98,6 +98,15 @@ async function previewMedia({ platform, url }, engine, python, signal, onVideoCh
       : `${provider} did not provide a preview. Check that the link is public and viewable without signing in.`);
   }
   if (source.is_live) throw new Error('Loop previews are not available for live streams.');
+
+  // YouTube's googlevideo CDN can return HTTP 403 when its freshly-issued stream
+  // URL is requested immediately. yt-dlp's own downloader waits about five seconds;
+  // this preview path fetches with curl, so apply the same startup delay here.
+  if (!instagram) {
+    await new Promise(resolve => setTimeout(resolve, 5500));
+    signal.throwIfAborted();
+  }
+
   const tracks = source.requested_formats;
   const videoSource = tracks?.find(track => track.vcodec !== 'none') || source;
   const audioSource = tracks?.find(track => track.vcodec === 'none' && track.acodec !== 'none');
