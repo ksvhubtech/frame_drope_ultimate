@@ -1,0 +1,306 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
+const { createServer, parseMediaLink, stopDownloader } = require('./server');
+
+const video = 'https://www.youtube.com/watch?v=abcdefghijk';
+
+test('accepts individual YouTube URLs and rejects other addresses', () => {
+  for (const url of [video, 'https://youtu.be/abcdefghijk', 'https://youtube.com/shorts/abcdefghijk']) {
+    assert.deepEqual(parseMediaLink(url), { platform: 'youtube', url });
+  }
+  for (const url of ['https://youtube.com.evil.test/watch?v=abcdefghijk', 'https://youtube.com/playlist?list=abc', 'http://youtu.be/abcdefghijk', 'https://youtube.com/watch?v=bad', null]) {
+    assert.equal(parseMediaLink(url), null);
+  }
+});
+
+test('recognizes individual Instagram posts, strips tracking, and excludes other links', () => {
+  for (const [link, target] of [
+    ['https://instagram.com/p/Post_123/?img_index=2', 'p/Post_123'],
+    ['https://www.instagram.com/reel/Video-1/?igsh=abc', 'reel/Video-1'],
+    ['https://www.instagram.com/creator/reels/Video-1/', 'reel/Video-1'],
+    ['https://www.instagram.com/share/reel/Abc_12/?x=1', 'share/reel/Abc_12']
+  ]) {
+    assert.deepEqual(parseMediaLink(link), { platform: 'instagram', url: `https://www.instagram.com/${target}/` });
+  }
+  for (const link of ['https://instagram.com/creator/', 'https://instagram.com/stories/creator/123/',
+    'https://instagram.com/p/', 'https://instagram.com/p/id/extra', 'https://other.invalid/p/id',
+    'https://instagram.com.other.invalid/p/id', 'https://me@instagram.com/p/id', 'https://instagram.com:8443/p/id']) {
+    assert.equal(parseMediaLink(link), null);
+  }
+});
+
+test('routes an Instagram post through the download API and preserves the single-job limit', async t => {
+  const directories = [];
+  let release;
+  const wait = new Promise(resolve => { release = resolve; });
+  const server = createServer({
+    check(platform) { assert.equal(platform, 'instagram'); },
+    async download(media, directory) {
+      directories.push(directory);
+      assert.deepEqual(media, { platform: 'instagram', url: 'https://www.instagram.com/p/TestPost/' });
+      await wait;
+      const file = path.join(directory, 'test video.mkv');
+      await fs.writeFile(file, 'sample video');
+      return file;
+    }
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    for (const directory of directories) await fs.rm(directory, { recursive: true, force: true });
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const post = (body, extra = {}) => fetch(`${base}/api/download`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...extra }, body: JSON.stringify(body)
+  });
+  const page = await fetch(base);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-security-policy'), /frame-src 'self' https:\/\/www\.youtube-nocookie\.com;/);
+  assert.equal((await post({ url: 'https://example.com' })).status, 400);
+  assert.equal((await post({ url: video }, { Origin: 'https://evil.test' })).status, 403);
+  const first = await post({ url: 'https://instagram.com/p/TestPost/?igsh=abc' });
+  assert.equal(first.status, 202);
+  const { id } = await first.json();
+  assert.equal((await post({ url: video })).status, 409);
+  assert.equal((await (await fetch(`${base}/api/download/${id}`)).json()).status, 'downloading');
+  release();
+  let result;
+  for (let i = 0; i < 50; i++) {
+    result = await (await fetch(`${base}/api/download/${id}`)).json();
+    if (result.status !== 'downloading') break;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.equal(result.status, 'ready');
+  const response = await fetch(`${base}/api/download/${id}/file`);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-disposition'), /test%20video\.mkv/);
+  assert.equal(await response.text(), 'sample video');
+  assert.equal(await (await fetch(`${base}/api/download/${id}/file`)).text(), 'sample video');
+});
+
+test('reports missing dependencies before starting a job', async t => {
+  const server = createServer({ check() { throw new Error('Missing yt-dlp'); } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/download`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: video })
+  });
+
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /Missing yt-dlp/);
+});
+
+test('previews use validated links and return inline media without starting a download', async t => {
+  const seen = [];
+  const server = createServer({
+    check() { return 'python'; },
+    async preview(media) {
+      seen.push(media);
+      const photo = media.platform === 'instagram';
+      return { data: Buffer.from('preview bytes'), type: photo ? 'image/jpeg' : 'video/mp4', carousel: photo, audio: !photo };
+    },
+    download() { assert.fail('Preview must not start a download'); }
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const post = url => fetch(`http://127.0.0.1:${server.address().port}/api/preview`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url })
+  });
+  assert.equal((await post('https://example.com/movie.mp4')).status, 400);
+  for (const [url, type, carousel] of [[video, 'video/mp4', '0'],
+    ['https://instagram.com/p/Post_123/?igsh=abc', 'image/jpeg', '1']]) {
+    const response = await post(url);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('content-type'), type);
+    assert.equal(response.headers.get('x-preview-carousel'), carousel);
+    assert.equal(response.headers.get('x-preview-audio'), type === 'video/mp4' ? '1' : '0');
+    assert.equal(await response.text(), 'preview bytes');
+  }
+  assert.deepEqual(seen, [{ platform: 'youtube', url: video },
+    { platform: 'instagram', url: 'https://www.instagram.com/p/Post_123/' }]);
+});
+
+test('delivers the cover and first video bytes before rendering finishes, then reuses a completed loop', async t => {
+  let release, calls = 0;
+  const gate = new Promise(resolve => { release = resolve; });
+  const server = createServer({
+    check() { return 'python'; },
+    cover(media) {
+      assert.equal(media.url, video);
+      return { type: 'image/jpeg', data: Buffer.from('cover') };
+    },
+    async preview(media, engine, python, signal, write) {
+      calls++;
+      write(Buffer.from('first'), false, true, 85);
+      await gate;
+      write(Buffer.from('last'), false, true);
+      return { type: 'video/mp4', data: Buffer.from('firstlast'), carousel: false, audio: true, duration: 85 };
+    }
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const post = (path, url = video) => fetch(`http://127.0.0.1:${server.address().port}/api/preview${path}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }),
+    signal: AbortSignal.timeout(4000)
+  });
+  try {
+    const stream = await post('');
+    assert.equal(stream.headers.get('content-length'), null);
+    assert.equal(stream.headers.get('x-preview-audio'), '1');
+    assert.equal(stream.headers.get('x-source-duration'), '85');
+    const reader = stream.body.getReader();
+    assert.equal(Buffer.from((await reader.read()).value).toString(), 'first');
+    assert.equal(await (await post('/cover')).text(), 'cover');
+    assert.equal((await post('/cover', 'https://other.invalid/file')).status, 400);
+    release();
+    assert.equal(Buffer.from((await reader.read()).value).toString(), 'last');
+    assert.ok((await reader.read()).done);
+    const replay = await post('', 'https://youtu.be/abcdefghijk');
+    assert.equal(replay.headers.get('content-length'), '9');
+    assert.equal(replay.headers.get('x-preview-audio'), '1');
+    assert.equal(replay.headers.get('x-source-duration'), '85');
+    assert.equal(await replay.text(), 'firstlast');
+    assert.equal(calls, 1);
+  } finally { release(); }
+});
+
+test('exposes YouTube transfer progress only while a download is running', async t => {
+  let release;
+  const wait = new Promise(resolve => { release = resolve; });
+  let directory;
+  const server = createServer({
+    check() { return 'python'; },
+    async download(media, dir, report) {
+      directory = dir;
+      report('Downloading video and audio: 42%');
+      await wait;
+      throw new Error("HTTPSConnectionPool(host='cdn.example', port=443): Read timed out. Giving up after 2 retries");
+    }
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    release();
+    await new Promise(resolve => server.close(resolve));
+    if (directory) await fs.rm(directory, { recursive: true, force: true });
+  });
+  const base = `http://127.0.0.1:${server.address().port}/api/download`;
+  const start = await fetch(base, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: video }) });
+  const { id } = await start.json();
+  const status = () => fetch(`${base}/${id}`).then(r => r.json());
+  assert.match((await status()).progress, /42%/);
+  release();
+  let failure;
+  for (let i = 0; i < 50; i++) {
+    failure = await status();
+    if (failure.status === 'error') break;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.equal(failure.status, 'error');
+  assert.equal(failure.progress, undefined);
+  assert.match(failure.error, /YouTube.*try the download again/i);
+  assert.doesNotMatch(failure.error, /HTTPSConnectionPool|cdn\.example/);
+});
+
+test('history exposes source, title and real ETA; cancellation keeps the slot until the worker stops and removes partial files', async t => {
+  let release;
+  const wait = new Promise(resolve => { release = resolve; });
+  const directories = [];
+  let report;
+  const server = createServer({
+    check() { return 'python'; },
+    async download(media, directory, progress, engine, signal) {
+      directories.push(directory);
+      report = progress;
+      progress('Downloading video and audio: 42%');
+      progress({ title: 'The sample video', etaSeconds: 80 });
+      const file = path.join(directory, 'partial.mp4');
+      await fs.writeFile(file, 'partial');
+      await wait;
+      signal.throwIfAborted();
+      return file;
+    }
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    release();
+    await new Promise(resolve => server.close(resolve));
+    for (const directory of directories) await fs.rm(directory, { recursive: true, force: true });
+  });
+  const base = `http://127.0.0.1:${server.address().port}/api/download`;
+  const start = () => fetch(base, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: video }) });
+  const { id } = await (await start()).json();
+  const status = () => fetch(`${base}/${id}`).then(response => response.json());
+  const history = await (await fetch(base)).json();
+  assert.equal(history.jobs[0].id, id);
+  assert.equal(history.jobs[0].url, video);
+  assert.equal(history.jobs[0].title, 'The sample video');
+  assert.ok(history.jobs[0].etaSeconds > 0 && history.jobs[0].etaSeconds <= 80);
+  assert.equal(history.jobs[0].directory, undefined);
+  report('Combining streams...');
+  assert.equal((await status()).etaSeconds, null, 'merging has no transfer ETA');
+  const badOrigin = await fetch(`${base}/${id}`, { method: 'DELETE', headers: { Origin: 'https://other.invalid' } });
+  assert.equal(badOrigin.status, 403);
+  assert.equal((await fetch(`${base}/${id}`, { method: 'DELETE' })).status, 202);
+  assert.equal((await status()).status, 'cancelling');
+  assert.equal((await start()).status, 409);
+  release();
+  let job;
+  for (let i = 0; i < 50; i++) {
+    job = await status();
+    if (job.status === 'cancelled') break;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.equal(job.status, 'cancelled');
+  assert.equal(job.progress, undefined);
+  assert.equal(job.etaSeconds, null);
+  for (let i = 0; i < 50; i++) {
+    try { await fs.access(directories[0]); }
+    catch (error) { if (error.code === 'ENOENT') break; throw error; }
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  await assert.rejects(fs.access(directories[0]), { code: 'ENOENT' });
+  assert.equal((await fetch(`${base}/${id}/file`)).status, 409);
+  assert.equal((await fetch(`${base}/${id}`, { method: 'DELETE' })).status, 200);
+  assert.equal((await start()).status, 202);
+});
+
+test('cancellation stops the worker and its child process, not just the parent', async t => {
+  const worker = spawn(process.execPath, ['-e',
+    "const child = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {stdio:'ignore'}); console.log(child.pid); setInterval(() => {}, 1000);"
+  ], { detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
+  let descendant;
+  t.after(async () => {
+    if (worker.exitCode === null && worker.signalCode === null) await stopDownloader(worker);
+    if (descendant) {
+      try { process.kill(descendant, 0); await stopDownloader({ pid: descendant }); }
+      catch (error) { if (error.code !== 'ESRCH') throw error; }
+    }
+  });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  try {
+    const [data] = await once(worker.stdout, 'data', { signal: controller.signal });
+    descendant = Number(data.toString().trim());
+    assert.ok(Number.isInteger(descendant) && descendant > 0);
+    const closed = once(worker, 'close');
+    await stopDownloader(worker);
+    await closed;
+    for (let i = 0; i < 50; i++) {
+      try { process.kill(descendant, 0); }
+      catch (error) {
+        if (error.code === 'ESRCH') { descendant = undefined; break; }
+        throw error;
+      }
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    assert.equal(descendant, undefined, 'the nested downloader process must also exit');
+  } finally { clearTimeout(timeout); }
+});

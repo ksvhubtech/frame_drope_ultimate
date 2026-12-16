@@ -1,0 +1,644 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FrameDrop - Technical Specification, Explained Simply</title>
+<style>
+  * { box-sizing: border-box; }
+  @page { size: A4; margin: 0; }
+  html { background: #e8e8e8; color: #141414; font: 10pt/1.4 "Segoe UI", Arial, sans-serif; }
+  body { margin: 0; counter-reset: sheet; }
+  .page { position: relative; width: 210mm; height: 297mm; margin: 8mm auto; padding: 15mm 19mm 23mm; background: white; counter-increment: sheet; break-after: page; box-shadow: 0 2px 12px #0001; }
+  .page:last-child { break-after: auto; }
+  .running { display: flex; justify-content: space-between; padding-bottom: 4mm; margin-bottom: 6mm; border-bottom: 1px solid #d9d9d9; font-size: 8pt; color: #666; letter-spacing: .5px; text-transform: uppercase; }
+  .folio { position: absolute; bottom: 11mm; left: 19mm; right: 19mm; display: flex; justify-content: space-between; padding-top: 3mm; border-top: 1px solid #d9d9d9; color: #666; font-size: 8pt; }
+  .folio::after { content: counter(sheet, decimal-leading-zero) " / 20"; }
+  .eyebrow { font-size: 8.5pt; text-transform: uppercase; letter-spacing: 1.8px; font-weight: 700; color: #666; margin: 0 0 3mm; }
+  h1, h2, h3 { line-height: 1.17; color: #000; }
+  h1 { margin: 0 0 4mm; font-size: 28pt; letter-spacing: -1.2px; }
+  h2 { margin: 5mm 0 2.5mm; font-size: 14pt; letter-spacing: -.3px; }
+  h3 { margin: 4mm 0 2mm; font-size: 11.4pt; }
+  p { margin: 0 0 2.5mm; }
+  ul, ol { margin: 2mm 0 3mm; padding-left: 5mm; }
+  li { margin-bottom: 1.6mm; }
+  .lead { font-size: 13pt; line-height: 1.4; color: #444; margin-bottom: 6mm; }
+  .simple { padding: 3.5mm 5mm; background: #f5f5f5; border-left: 3px solid #111; margin: 3mm 0 4mm; border-radius: 0 8px 8px 0; }
+  .simple strong { display: block; margin-bottom: 1mm; font-size: 9pt; text-transform: uppercase; letter-spacing: .5px; }
+  .note { margin: 3mm 0; padding: 3mm 4mm; border: 1px solid #d9d9d9; border-radius: 8px; font-size: 9.3pt; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+  .two h2:first-child { margin-top: 0; }
+  .small { font-size: 9pt; line-height: 1.45; }
+  .muted, .source { color: #666; }
+  .source { margin-top: 5mm; padding-top: 2mm; border-top: 1px solid #e8e8e8; font-size: 8pt; line-height: 1.4; overflow-wrap: anywhere; }
+  table { width: 100%; border-collapse: collapse; margin: 3mm 0; font-size: 9pt; line-height: 1.3; table-layout: fixed; }
+  th { padding: 2mm 2.5mm; background: #f2f2f2; font-weight: 650; color: #111; text-align: left; }
+  td { padding: 1.7mm 2.5mm; border-bottom: 1px solid #e4e4e4; vertical-align: top; overflow-wrap: anywhere; }
+  tr { break-inside: avoid; }
+  code { font: 8.8pt/1.45 Consolas, "Courier New", monospace; overflow-wrap: anywhere; }
+  pre { margin: 2.5mm 0 3mm; padding: 3mm 4mm; background: #f5f5f5; border: 1px solid #e1e1e1; border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font: 9pt/1.35 Consolas, "Courier New", monospace; }
+  pre code { font: inherit; }
+  a { color: inherit; text-decoration: none; }
+  .toc a { display: flex; justify-content: space-between; gap: 4mm; padding: 2mm 0; border-bottom: 1px solid #e5e5e5; }
+  .toc span:last-child { color: #666; font-variant-numeric: tabular-nums; }
+  .tag { display: inline-block; padding: 1mm 2.5mm; margin: 0 2mm 2mm 0; border: 1px solid #d9d9d9; border-radius: 20px; font-size: 8.5pt; }
+  .diagram { width: 100%; height: auto; margin: 3mm 0; }
+  .diagram text { font-family: "Segoe UI", Arial, sans-serif; fill: #111; }
+  .diagram .box { fill: #f6f6f6; stroke: #bfbfbf; stroke-width: 1.1; }
+  .diagram .line { fill: none; stroke: #333; stroke-width: 1.4; }
+  .diagram .thin { stroke: #aaa; stroke-width: 1; }
+  .cover-title { font-size: 57pt; letter-spacing: -2.6px; margin: 10mm 0 4mm; }
+  .cover-subtitle { font-size: 26pt; letter-spacing: -1px; margin: 0 0 6mm; }
+  .cover-mark { width: 19mm; height: 19mm; margin-top: 8mm; }
+  .cover-rule { height: 2px; background: #111; width: 19mm; margin: 10mm 0; }
+  .metric { padding: 4mm; border: 1px solid #d9d9d9; border-radius: 10px; }
+  .metric b { display: block; font-size: 20pt; line-height: 1.2; margin-bottom: 1.5mm; }
+  .numbered { list-style: none; padding: 0; counter-reset: steps; }
+  .numbered li { position: relative; padding-left: 10mm; margin-bottom: 3.5mm; counter-increment: steps; }
+  .numbered li::before { content: counter(steps); position: absolute; left: 0; top: .5mm; width: 6mm; height: 6mm; border: 1px solid #aaa; border-radius: 50%; text-align: center; font-size: 9pt; line-height: 6mm; }
+  #api pre, #tests pre { margin: 2mm 0; padding-block: 2.5mm; }
+  #api h2, #boundaries h2, #tests h2 { margin-top: 4mm; }
+  #api .source, #limits .source, #boundaries .source, #tests .source { margin-top: 3mm; }
+  #limits td { padding-block: 1.4mm; }
+  #limits .lead { margin-bottom: 4mm; }
+  #boundaries li { margin-bottom: 1.1mm; }
+  #boundaries .note { margin-block: 2mm; padding-block: 2.5mm; }
+  @media print { html { background: white; } .page { margin: 0; box-shadow: none; } * { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
+</style>
+</head>
+<body>
+
+<section class="page" id="cover">
+  <div class="running"><span>FrameDrop / Engineering guide</span><span>As built / 11 December 2026</span></div>
+  <svg class="cover-mark" viewBox="0 0 72 72" fill="none" stroke="#000" stroke-width="4" aria-label="FrameDrop video icon"><rect x="4" y="7" width="64" height="60" rx="14"/><path d="M5 24H67M17 8L29 24M35 8L47 24"/><path d="M31 36L47 45L31 54Z" fill="#000" stroke="none"/></svg>
+  <h1 class="cover-title">FrameDrop</h1>
+  <p class="cover-subtitle">Technical specification</p>
+  <p class="lead">Explained simply.<br>Documented precisely.</p>
+  <div class="cover-rule"></div>
+  <p>A step-by-step guide to what this application does, how every important part works, and how its pieces talk to each other.</p>
+  <p>Start with the everyday explanation. Then follow the real filenames, functions, requests, and limits to understand the engineering.</p>
+  <div class="simple"><strong>The whole idea</strong>Give FrameDrop a public video or post link. Your computer asks the platform for the media, prepares a file, and helps you save it.</div>
+  <div class="two">
+    <div class="metric"><b>1.0.0</b>Application version<br><span class="small muted">Package name: video-downloader</span></div>
+    <div class="metric"><b>Local-first</b>The server runs on your computer<br><span class="small muted">Public media still requires internet access</span></div>
+  </div>
+  <p class="small muted" style="margin-top:7mm">Prepared from the current source code, not a proposed redesign. No application or backend download logic was changed to produce this document. Example links and job IDs are illustrative.</p>
+  <div class="folio"><span>Technical specification / Beginner to developer</span></div>
+</section>
+
+<section class="page" id="reading">
+  <div class="running"><span>FrameDrop / Start here</span><span>Reading map</span></div>
+  <h1>Small steps.<br>Real technical detail.</h1>
+  <p class="lead">You do not need to understand all the code before you can understand the system.</p>
+  <div class="simple"><strong>How to read this guide</strong>Each chapter begins with a simple explanation. The tables, code examples, and source notes explain exactly what the application does.</div>
+  <div class="two toc">
+    <div>
+      <h2>Start and understand</h2>
+      <a href="#architecture"><span>The big picture</span><span>03</span></a>
+      <a href="#files"><span>Technology and file map</span><span>04</span></a>
+      <a href="#setup"><span>Run the application</span><span>05</span></a>
+      <a href="#controls"><span>Controls, themes, accessibility</span><span>06</span></a>
+      <a href="#journey"><span>One download, end to end</span><span>07</span></a>
+      <h2>Follow the data</h2>
+      <a href="#api"><span>HTTP API and JSON examples</span><span>08</span></a>
+      <a href="#validation"><span>URL rules and error codes</span><span>09</span></a>
+      <a href="#youtube"><span>YouTube downloader</span><span>10</span></a>
+      <a href="#instagram"><span>Instagram and ZIP files</span><span>11</span></a>
+    </div>
+    <div>
+      <h2>Go deeper</h2>
+      <a href="#preview"><span>How previews work</span><span>12</span></a>
+      <a href="#saving"><span>How the file reaches you</span><span>13</span></a>
+      <a href="#storage"><span>Memory, storage, lifecycle</span><span>14</span></a>
+      <a href="#limits"><span>Exact limits and timing</span><span>15</span></a>
+      <a href="#boundaries"><span>Privacy and safety boundaries</span><span>16</span></a>
+      <h2>Operate and maintain</h2>
+      <a href="#tests"><span>Tests and evidence</span><span>17</span></a>
+      <a href="#troubleshooting"><span>Troubleshooting</span><span>18</span></a>
+      <a href="#glossary"><span>Technical words, simply</span><span>19</span></a>
+      <a href="#maintenance"><span>Source index and change guide</span><span>20</span></a>
+    </div>
+  </div>
+  <h2>Three useful facts to remember</h2>
+  <ol>
+    <li><b>The page is not the downloader.</b> JavaScript asks a local Node.js server to start the real tools.</li>
+    <li><b>Preview is a separate job.</b> Seeing a thumbnail is not the same as finishing a download.</li>
+    <li><b>Ready is not always saved.</b> The server may have a finished file before the browser or a chosen folder receives it.</li>
+  </ol>
+  <div class="note"><b>As-built, not a promise:</b> provider access and browser features vary. This guide calls out unsupported features instead of presenting them as working settings.</div>
+  <div class="folio"><span>Read pages 03, 05, and 07 first for the fastest introduction</span></div>
+</section>
+
+<section class="page" id="architecture">
+  <div class="running"><span>FrameDrop / Architecture</span><span>The big picture</span></div>
+  <h1>Who does what?</h1>
+  <div class="simple"><strong>Think of a small workshop</strong>The browser is the front desk. Node.js is the manager. Python and yt-dlp fetch the materials. FFmpeg prepares the video. Your disk holds the finished package.</div>
+  <svg class="diagram" viewBox="0 0 650 280" role="img" aria-label="Browser talks to a local Node server, which starts tools that contact public media providers and prepare a temporary file.">
+    <defs><marker id="arrow-a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#333"/></marker></defs>
+    <rect class="box" x="4" y="23" width="173" height="81" rx="12"/><text x="90" y="51" text-anchor="middle" font-size="17" font-weight="600">Browser UI</text><text x="90" y="74" text-anchor="middle" font-size="12">HTML + CSS + JavaScript</text><text x="90" y="92" text-anchor="middle" font-size="11">Input, settings, preview, save</text>
+    <rect class="box" x="238" y="23" width="173" height="81" rx="12"/><text x="324" y="51" text-anchor="middle" font-size="17" font-weight="600">Node.js server</text><text x="324" y="74" text-anchor="middle" font-size="12">127.0.0.1:3000</text><text x="324" y="92" text-anchor="middle" font-size="11">Validate, start jobs, stream files</text>
+    <path class="line" d="M178 63H231" marker-end="url(#arrow-a)"/><text x="206" y="47" text-anchor="middle" font-size="11">HTTP</text>
+    <rect class="box" x="474" y="23" width="172" height="81" rx="12"/><text x="560" y="51" text-anchor="middle" font-size="16" font-weight="600">Local tools</text><text x="560" y="74" text-anchor="middle" font-size="12">Python / yt-dlp</text><text x="560" y="92" text-anchor="middle" font-size="11">FFmpeg / curl</text>
+    <path class="line" d="M412 63H467" marker-end="url(#arrow-a)"/><text x="440" y="47" text-anchor="middle" font-size="11">launch</text>
+    <rect class="box" x="474" y="174" width="172" height="77" rx="12"/><text x="560" y="202" text-anchor="middle" font-size="15" font-weight="600">Public providers</text><text x="560" y="225" text-anchor="middle" font-size="12">YouTube / Instagram / CDNs</text>
+    <path class="line" d="M560 105V166" marker-end="url(#arrow-a)"/><text x="570" y="142" font-size="11">HTTPS</text>
+    <rect class="box" x="238" y="174" width="173" height="77" rx="12"/><text x="324" y="202" text-anchor="middle" font-size="15" font-weight="600">Temporary file</text><text x="324" y="225" text-anchor="middle" font-size="12">Then browser or chosen folder</text>
+    <path class="line" d="M324 105V166" marker-end="url(#arrow-a)"/><text x="335" y="142" font-size="11">job output</text>
+    <path class="line" d="M238 213H90V113" marker-end="url(#arrow-a)"/><text x="104" y="202" font-size="11">finished bytes</text>
+  </svg>
+  <h2>The technical architecture</h2>
+  <ul>
+    <li><b>One local application server:</b> Node's built-in <code>http</code> module serves three frontend resources and the media API. No Express, React, cloud backend, or application database server is used.</li>
+    <li><b>Worker subprocesses:</b> Node starts operating-system processes with <code>spawn</code> and <code>execFile</code>. Python download scripts are not separate web services.</li>
+    <li><b>External dependencies:</b> media metadata and bytes come from the public platforms and their content delivery networks (CDNs). Local operation does not mean offline media access.</li>
+    <li><b>Temporary internal helper:</b> video previews may start another loopback HTTP listener on a random port so FFmpeg can request selected byte ranges.</li>
+  </ul>
+  <div class="note"><b>Why the split?</b> Browsers are good at interaction and permission-controlled saving. Node can start local tools. yt-dlp understands platform formats. FFmpeg understands media containers and codecs.</div>
+  <p class="source">Sources: server.js / createServer, downloadMedia; media-preview.js / previewMedia; preview-input.js / withVideoInput.</p>
+  <div class="folio"><span>One local server, several specialized helpers</span></div>
+</section>
+
+<section class="page" id="files">
+  <div class="running"><span>FrameDrop / Codebase</span><span>Technology and files</span></div>
+  <h1>A map of the project.</h1>
+  <p class="lead">There is no frontend build step. The browser receives the actual HTML, CSS, and JavaScript files.</p>
+  <table>
+    <colgroup><col style="width:37%"><col></colgroup>
+    <thead><tr><th>File or folder</th><th>Responsibility</th></tr></thead>
+    <tbody>
+      <tr><td><code>index.html</code></td><td>Page structure, inline SVG icons/waves, download form, theme menu, settings, About, and Help.</td></tr>
+      <tr><td><code>style.css</code></td><td>Responsive layout, CSS theme variables, focus rings, animations, switches, and preview styling.</td></tr>
+      <tr><td><code>app.js</code></td><td>Browser behavior: validate URLs, previews, preferences, menus, API polling, and file delivery.</td></tr>
+      <tr><td><code>server.js</code></td><td>HTTP routes, validation, tool detection, job state, child processes, retention, and file streaming.</td></tr>
+      <tr><td><code>youtube_download.py</code></td><td>YouTube format selection, two-track parallel transfer, timeout recovery, and FFmpeg merging.</td></tr>
+      <tr><td><code>instagram_download.py</code></td><td>Public post adapter, photo selection, carousel completeness checks, ZIP packaging, preview metadata.</td></tr>
+      <tr><td><code>media-preview.js</code><br><code>preview-input.js</code></td><td>Preview source discovery and rendering; bounded byte-range retrieval and the local FFmpeg bridge.</td></tr>
+      <tr><td><code>package.json</code><br><code>requirements-instagram.txt</code></td><td>Node start/test commands and version; Python dependency declarations.</td></tr>
+      <tr><td><code>*.test.js</code><br><code>test_*.py</code></td><td>Node and Python regression tests. See page 17 for the exact inventory.</td></tr>
+      <tr><td><code>.tools\bin</code><br><code>.tools\cpython\tools</code></td><td>Private Windows executables and Python runtime when present. Not the application's source code.</td></tr>
+    </tbody>
+  </table>
+  <h2>Technology and version requirements</h2>
+  <p><b>Node.js 22+</b> runs the server and provides the JavaScript runtime used for YouTube extraction. <b>Python 3.10+</b> is the README's installation guidance. This copy's inspected private Python reports <b>3.13.17</b>.</p>
+  <p><code>requirements-instagram.txt</code> declares <b>yt-dlp[default]==2026.12.6</b> and <b>Pillow&gt;=12,&lt;14</b>. <b>FFmpeg</b> handles media; <b>curl</b> retrieves preview bytes. These declarations are not claims about every machine's installed versions.</p>
+  <p class="small">The Node package declares no npm dependencies or devDependencies. It has <code>start: node server.js</code> and <code>test: node --test</code>. No TypeScript compiler or UI framework is involved.</p>
+  <p class="source">Sources: package.json; requirements-instagram.txt; README.md; project file inventory inspected 11 December 2026.</p>
+  <div class="folio"><span>Find a feature by its responsibility, not by guessing</span></div>
+</section>
+
+<section class="page" id="setup">
+  <div class="running"><span>FrameDrop / Getting started</span><span>Runbook</span></div>
+  <h1>Run it, step by step.</h1>
+  <div class="simple"><strong>In everyday words</strong>Start the workshop before opening its front desk. The terminal runs the local server; your browser shows its page.</div>
+  <ol class="numbered">
+    <li><b>Open the project folder in a terminal.</b><br>It is the folder that contains <code>package.json</code> and <code>server.js</code>. In Windows File Explorer, open that folder, then open a terminal there.</li>
+    <li><b>Start the application.</b><pre>npm start</pre>The expected startup message is <code>Open http://127.0.0.1:3000</code>.</li>
+    <li><b>Open the exact address.</b><pre>http://127.0.0.1:3000/</pre>Use <code>127.0.0.1</code>, not <code>localhost</code>. The server explicitly checks the HTTP Host.</li>
+    <li><b>Paste a supported link and select Download.</b><br>The button enables for supported URL shapes. A valid-looking link can still be unavailable or blocked by the provider.</li>
+    <li><b>Keep the server running.</b><br>Close neither its terminal nor its process while a job is working. Press <code>Ctrl+C</code> in its terminal when you are finished.</li>
+  </ol>
+  <div class="two">
+    <div><h2>If port 3000 is busy</h2><pre>$env:PORT = "3001"
+npm start</pre><p class="small">Then open <code>http://127.0.0.1:3001/</code>. PORT must be an integer from 1 to 65535.</p></div>
+    <div><h2>Fresh Python installation</h2><pre>python -m pip install -r `
+  requirements-instagram.txt</pre><p class="small">For the private Windows runtime, replace <code>python</code> with <code>.\.tools\cpython\tools\python.exe</code>.</p></div>
+  </div>
+  <div class="note"><b>Tool lookup on Windows:</b> Node prepends the project's <code>.tools\bin</code> to its own PATH when that folder exists. It prefers the private Python executable when present. Otherwise it uses system Python, or standalone yt-dlp for YouTube when Python yt-dlp is unavailable. Instagram requires the Python tools.</div>
+  <p class="small"><b>No npm install is normally required for this copy:</b> no npm packages are declared. A page that opens is not proof that FFmpeg, yt-dlp, or platform access works; media tool checks happen on demand.</p>
+  <p class="source">Sources: README.md / Requirements and Run; server.js / startup, checkTools, bundledPython.</p>
+  <div class="folio"><span>Windows PowerShell examples / start from the project directory</span></div>
+</section>
+
+<section class="page" id="controls">
+  <div class="running"><span>FrameDrop / Frontend</span><span>Controls and appearance</span></div>
+  <h1>Every control has a job.</h1>
+  <table>
+    <colgroup><col style="width:29%"><col></colgroup>
+    <thead><tr><th>Control</th><th>Actual behavior</th></tr></thead>
+    <tbody>
+      <tr><td>URL / Paste / Clear</td><td>Typing updates validation. Paste reads the clipboard and trims whitespace; denial shows manual-paste guidance. Clear removes the URL and preview. It does <b>not</b> cancel an already-running full download.</td></tr>
+      <tr><td>Download</td><td>Disabled for empty/unsupported URLs and while downloading. Starts the existing API job, shows a spinner and progress, then handles the ready file.</td></tr>
+      <tr><td>Light / Dark / System</td><td>Updates the full page without reloading. System listens for operating-system color-scheme changes. The selected preference is remembered where storage works.</td></tr>
+      <tr><td>Settings / About / Help</td><td>Settings opens a panel. About and Help expand their contents. The displayed version reads an HTML meta tag currently set to 1.0.0.</td></tr>
+      <tr><td>Use System Downloader</td><td>ON requests an automatic browser download. OFF saves to the chosen folder, or shows a manual file link if no folder is selected. It does not launch a separate download-manager product.</td></tr>
+      <tr><td>Default Save Location</td><td>Opens a directory picker where supported; selecting a folder switches system downloading OFF. Reset forgets the folder and switches browser downloading ON.</td></tr>
+      <tr><td>Quality / carousel switch</td><td><b>Intentionally disabled.</b> Best available and combined ZIP are the only backend behaviors. 1080p/720p/480p/360p limits and individual carousel delivery are not supported.</td></tr>
+    </tbody>
+  </table>
+  <h2>Design implementation</h2>
+  <p>The main card is at most <b>700 CSS pixels</b> wide. The desktop input is <b>58 px</b> tall and the primary button is at least <b>54 px</b> tall. At widths up to <b>640 px</b>, spacing and controls become compact. At <b>1100 px and wider</b>, opening Settings reserves space beside the card.</p>
+  <p>CSS variables define both palettes. Light uses white, black, #f5f5f5, #d9d9d9, and #666. Dark uses a #0a0a0a background, #141414 surface, white text, and gray borders. The SVG waves use theme variables too.</p>
+  <h2>Keyboard and motion</h2>
+  <p>Theme options support arrow keys, Home, and End. Escape closes panels and restores focus; clicking outside closes them. Inputs have accessible labels, state/status attributes, and visible focus. Reduced-motion preferences disable decorative animation and prevent preview autoplay.</p>
+  <p class="source">Sources: index.html; style.css / variables and media queries; app.js / applyTheme, setPanel, updateInputState.</p>
+  <div class="folio"><span>A visible setting is not a promise of unsupported backend behavior</span></div>
+</section>
+
+<section class="page" id="journey">
+  <div class="running"><span>FrameDrop / Main workflow</span><span>Download lifecycle</span></div>
+  <h1>Follow one download.</h1>
+  <div class="simple"><strong>Like a collection ticket</strong>The server gives you a job number before the file is finished. The page checks that number until the package is ready.</div>
+  <svg class="diagram" viewBox="0 0 650 270" role="img" aria-label="Sequence: submit a URL, receive a job ID, poll while processing, then fetch the ready file.">
+    <defs><marker id="arrow-b" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#333"/></marker></defs>
+    <text x="85" y="22" text-anchor="middle" font-size="15" font-weight="600">Browser</text><text x="322" y="22" text-anchor="middle" font-size="15" font-weight="600">Node server</text><text x="566" y="22" text-anchor="middle" font-size="15" font-weight="600">Downloader</text>
+    <path class="thin" d="M85 35V261M322 35V261M566 35V261" stroke-dasharray="4 4"/>
+    <path class="line" d="M85 61H315" marker-end="url(#arrow-b)"/><text x="201" y="52" text-anchor="middle" font-size="12">POST URL</text>
+    <path class="line" d="M322 93H92" marker-end="url(#arrow-b)"/><text x="201" y="85" text-anchor="middle" font-size="12">202 + job ID</text>
+    <path class="line" d="M322 113H559" marker-end="url(#arrow-b)"/><text x="442" y="105" text-anchor="middle" font-size="12">Start worker</text>
+    <path class="line" d="M85 149H315" marker-end="url(#arrow-b)"/><text x="201" y="139" text-anchor="middle" font-size="12">GET status repeatedly</text>
+    <path class="line" d="M566 182H329" marker-end="url(#arrow-b)"/><text x="446" y="172" text-anchor="middle" font-size="12">Final filename or error</text>
+    <path class="line" d="M322 211H92" marker-end="url(#arrow-b)"/><text x="201" y="201" text-anchor="middle" font-size="12">ready / error</text>
+    <path class="line" d="M85 243H315" marker-end="url(#arrow-b)"/><text x="201" y="235" text-anchor="middle" font-size="12">GET file when saving</text>
+  </svg>
+  <ol>
+    <li><b>Browser:</b> prevent duplicate submissions, capture the URL, show working state, restore the saved directory, and check folder permission if needed.</li>
+    <li><b>Server:</b> validate the request, reject a second full job while busy, check tools, create a temporary directory, generate a UUID, and return <code>202</code>.</li>
+    <li><b>Worker:</b> retrieve media and prepare one output file. Progress is captured when available; the final stdout line is a JSON filename.</li>
+    <li><b>Browser:</b> poll immediately, then wait <b>1000 ms</b> between incomplete status responses. This is not a WebSocket or push-notification connection.</li>
+    <li><b>Completion:</b> a nonempty output file marks the job ready. Otherwise its error is saved. The browser then requests a file handoff, waits for a manual click, or writes to the selected directory.</li>
+  </ol>
+  <div class="note"><b>State meanings:</b> <code>downloading</code> = backend processing; <code>ready</code> = server file available; <code>error</code> = job failed. A folder write can still fail after the server reaches ready. Browser download handoff does not confirm an operating-system save.</div>
+  <p class="source">Sources: app.js / submit handler, deliverDownload; server.js / createServer, downloadMedia.</p>
+  <div class="folio"><span>Accepted is not finished; ready is not necessarily saved</span></div>
+</section>
+
+<section class="page" id="api">
+  <div class="running"><span>FrameDrop / API reference</span><span>Requests and responses</span></div>
+  <h1>The API is a small contract.</h1>
+  <p>An <b>API</b> is the agreed way two programs talk. The browser sends the local server a URL; the server returns a ticket, status, or bytes. The base address is <code>http://127.0.0.1:3000</code> by default.</p>
+  <table>
+    <colgroup><col style="width:13%"><col style="width:44%"><col></colgroup>
+    <thead><tr><th>Method</th><th>Path</th><th>Normal response</th></tr></thead>
+    <tbody>
+      <tr><td>GET</td><td><code>/</code></td><td>200 HTML</td></tr>
+      <tr><td>GET</td><td><code>/style.css</code>, <code>/app.js</code></td><td>200 CSS / JavaScript</td></tr>
+      <tr><td>POST</td><td><code>/api/download</code></td><td>202 JSON job ID</td></tr>
+      <tr><td>GET</td><td><code>/api/download/{id}</code></td><td>200 JSON job status</td></tr>
+      <tr><td>GET</td><td><code>/api/download/{id}/file</code></td><td>200 binary attachment</td></tr>
+      <tr><td>POST</td><td><code>/api/preview</code></td><td>200 video/mp4 or image/jpeg</td></tr>
+      <tr><td>POST</td><td><code>/api/preview/cover</code></td><td>200 JPEG/PNG/WebP; 204 if absent</td></tr>
+    </tbody>
+  </table>
+  <h2>1. Start a job</h2>
+  <pre>POST /api/download
+Content-Type: application/json
+
+{"url":"https://www.youtube.com/watch?v=abcdefghijk"}</pre>
+  <pre>HTTP 202 Accepted
+{"id":"12345678-1234-1234-1234-123456789012"}</pre>
+  <h2>2. Ask for its status</h2>
+  <pre>GET /api/download/12345678-1234-1234-1234-123456789012
+
+{"status":"downloading","progress":"Downloading stream: 42%"}
+{"status":"ready"}
+{"status":"error","error":"Download failed."}</pre>
+  <p class="small">These are <b>three alternative example responses</b>, not one combined JSON document. Progress text is optional and is not guaranteed to be a numeric percentage. Undefined object properties are omitted by JSON serialization.</p>
+  <div class="note"><b>Contract details:</b> all media POSTs use the same <code>{"url":"..."}</code> shape and require exactly <code>Content-Type: application/json</code>. No API versioning or named DTO classes exist. Quality, theme, folder handles, and carousel options are not sent to these APIs.</div>
+  <p class="small">Files use <code>application/octet-stream</code>, Content-Length, and Content-Disposition with a UTF-8 filename. Previews add <code>X-Preview-Carousel: 1</code> or <code>0</code>. Media API responses use <code>Cache-Control: no-store</code>.</p>
+  <p class="source">Sources: server.js / route branches and json helper. Detailed contract companion: .github/modernize/assessment/engines/facts/api-service-contracts.md.</p>
+  <div class="folio"><span>Examples explain the wire format; they do not prove a sample video exists</span></div>
+</section>
+
+<section class="page" id="validation">
+  <div class="running"><span>FrameDrop / Input contract</span><span>Validation and errors</span></div>
+  <h1>Check the address twice.</h1>
+  <div class="simple"><strong>Why two checks?</strong>The page checks a link to help you. The server checks it again because requests can arrive without using the page.</div>
+  <p>Media URLs must be strings of at most <b>2048 characters</b>, use HTTPS, and have no username, password, or non-default parsed port. A written default HTTPS port may normalize away in the URL parser.</p>
+  <table>
+    <colgroup><col style="width:24%"><col></colgroup>
+    <thead><tr><th>Platform</th><th>Accepted host/path shapes</th></tr></thead>
+    <tbody>
+      <tr><td>YouTube</td><td><code>youtube.com</code>, www, m, and music subdomains; <code>youtu.be</code> and www. Paths: <code>/watch?v=ID</code>, <code>/shorts/ID</code>, <code>/live/ID</code>, <code>/embed/ID</code>, or short-link <code>/ID</code>. ID is exactly 11 letters, digits, underscores, or hyphens.</td></tr>
+      <tr><td>Instagram</td><td><code>instagram.com</code> or www. Public <code>/p/CODE/</code>, <code>/reel/CODE/</code>, <code>/reels/CODE/</code>, <code>/tv/CODE/</code>, optional creator prefix, and recognized <code>/share/...</code> shapes. Post/share codes allow 1-32 letters, digits, underscores, or hyphens.</td></tr>
+    </tbody>
+  </table>
+  <p class="small">Instagram tracking query parameters are removed during normalization. Profiles, Stories, arbitrary domains, and playlist-only YouTube URLs are rejected. A watch URL with a valid video ID is a single-video request; a list parameter does not turn it into playlist downloading.</p>
+  <h2>HTTP status codes you may encounter</h2>
+  <table>
+    <colgroup><col style="width:13%"><col style="width:43%"><col></colgroup>
+    <thead><tr><th>Code</th><th>Meaning in this application</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>400</td><td>Invalid JSON or unsupported media URL</td><td>Check the payload and link.</td></tr>
+      <tr><td>403</td><td>Wrong Host or supplied Origin</td><td>Use the exact 127.0.0.1 address.</td></tr>
+      <tr><td>404</td><td>Unknown route/job; expired job</td><td>Start a new job if necessary.</td></tr>
+      <tr><td>409</td><td>Server busy, or file not ready</td><td>Wait for the active job.</td></tr>
+      <tr><td>413 / 415</td><td>Body over 8192 bytes / wrong content type</td><td>Send the small, exact JSON contract.</td></tr>
+      <tr><td>429</td><td>Too many previews or covers</td><td>Wait, then retry.</td></tr>
+      <tr><td>500 / 502 / 503</td><td>Local file/preparation error / preview failure / unavailable download tools</td><td>Read the error text; check tools, disk, provider access.</td></tr>
+    </tbody>
+  </table>
+  <p class="small">Errors normally have the form <code>{"error":"Explanation"}</code>. A processing failure can instead appear inside a <b>200 job-status response</b> as <code>status: "error"</code>. A preview that fails after streaming begins closes the connection rather than returning a new JSON body.</p>
+  <p class="source">Sources: app.js / isSupportedMediaUrl; server.js / parseMediaLink, createServer.</p>
+  <div class="folio"><span>A syntactically valid public link is not a guarantee of platform access</span></div>
+</section>
+
+<section class="page" id="youtube">
+  <div class="running"><span>FrameDrop / Download engine</span><span>YouTube</span></div>
+  <h1>Picture and sound can<br>arrive separately.</h1>
+  <div class="simple"><strong>Like two puzzle pieces</strong>Some high-quality videos come as a picture-only stream and a sound-only stream. FrameDrop can fetch both at once, then put them in the same container.</div>
+  <h2>Normal Python path</h2>
+  <ol>
+    <li><code>download_video()</code> asks yt-dlp for metadata using <code>bestvideo*+bestaudio/best</code>. This means prefer the best matching available video/audio combination, with a combined-format fallback.</li>
+    <li><code>direct_pair()</code> selects the special parallel path only for exactly two on-demand HTTP(S) tracks: one video-only, one audio-only, with no DRM flag and not live.</li>
+    <li><code>ThreadPoolExecutor(max_workers=2)</code> downloads these tracks concurrently. A lock protects combined progress counters.</li>
+    <li>FFmpeg maps video from one input and audio from the other, then uses <code>-c copy</code> to make an MKV file <b>without re-encoding the downloaded tracks</b>.</li>
+    <li>Muxed, live, or fragmented inputs stay on yt-dlp's native pipeline instead of the custom two-track path.</li>
+  </ol>
+  <pre>Metadata -> [ video track ] --\
+                              +-> FFmpeg stream copy -> final file
+            [ audio track ] --/</pre>
+  <h2>If a stream times out</h2>
+  <p>The supported on-demand recovery path refreshes extraction once. Completed parallel tracks are kept. Interrupted tracks retry one at a time with <b>1 MiB HTTP chunks</b> and one concurrent fragment.</p>
+  <p>A refreshed track must match format ID, codecs, extension, and language, and still use non-DRM HTTP(S). Existing partial bytes resume only when the old known exact length matches the new length. Otherwise that partial track restarts. A different video ID or missing compatible format produces an error.</p>
+  <p>For a non-live native-pipeline timeout, a refreshed download goes into a separate temporary directory; it does not append a possibly different representation to the old partial file. Other errors, such as a 403, do not trigger this timeout-refresh behavior.</p>
+  <h2>Fallback executable and output</h2>
+  <p>If Python yt-dlp is unavailable, Node can use standalone yt-dlp for YouTube. Both paths use best-available selection and support up to four concurrent fragments where applicable. Normal names use a sanitized title limited by the <code>%(title).120B</code> template plus the video ID. The actual container may vary in native paths; there is no universal MP4 guarantee.</p>
+  <p class="source">Sources: youtube_download.py / direct_pair, fetch_pair, download_video; server.js / checkTools, downloadMedia.</p>
+  <div class="folio"><span>Best available means what the platform exposes, not unlimited quality</span></div>
+</section>
+
+<section class="page" id="instagram">
+  <div class="running"><span>FrameDrop / Download engine</span><span>Instagram</span></div>
+  <h1>One post.<br>One complete package.</h1>
+  <div class="simple"><strong>Think of an album in an envelope</strong>A single photo is one file. A carousel is an ordered album. FrameDrop puts a multi-file album into one ZIP envelope.</div>
+  <h2>The public-post adapter</h2>
+  <p><code>PublicPostIE</code> extends yt-dlp's Instagram extractor. It adds photo handling while retaining video extraction. It refuses a product marked private and checks that a declared carousel exposes all expected items.</p>
+  <p>When a photo has no video formats, the adapter examines candidate thumbnails as actual image choices. It selects a large available image, using reported dimensions or reading image headers with Pillow when needed. It may stop after reaching the declared original area; it does not upscale.</p>
+  <p>The photo adapter accepts these file extensions: <code>jpg</code>, <code>jpeg</code>, <code>webp</code>, <code>png</code>, <code>avif</code>, and <code>heic</code>. That does not mean every browser can display every downloaded format. Photo previews are converted to JPEG separately.</p>
+  <h2>What download_post() does</h2>
+  <ol>
+    <li>Normalize a permalink. A share link is resolved through an Instagram HTTPS redirect, then checked again.</li>
+    <li>Use <code>bestvideo*+bestaudio/best/bestvideo</code> and an output template such as <code>Instagram-PostCode-01.jpg</code>.</li>
+    <li>Compare actual files with the expected post-entry count. Reject missing, empty, misnamed, or unfinished files.</li>
+    <li>If exactly one file exists, return it directly. With multiple files, create <code>Instagram-PostCode.zip</code>, preserving numbered post order.</li>
+    <li>After ZIP creation, remove the loose item files from that job directory and return the archive filename.</li>
+  </ol>
+  <pre>Instagram-PostCode.zip
+  Instagram-PostCode-01.mp4
+  Instagram-PostCode-02.jpg
+  Instagram-PostCode-03.jpg</pre>
+  <div class="note"><b>Important limits:</b> there is no login flow, cookie import, private-post support, Stories support, or per-item carousel download API. A post may be public and still refuse anonymous access or be rate-limited.</div>
+  <p class="small">The Combine Instagram Carousel switch is disabled and ON because the backend has no alternative delivery mode. Turning it into a working OFF option would require backend changes, which were explicitly excluded from the UI work.</p>
+  <p class="source">Sources: instagram_download.py / PublicPostIE, post_permalink, extract_post, download_post; index.html / combine-carousel.</p>
+  <div class="folio"><span>The ZIP is packaging, not a change to photo or video quality</span></div>
+</section>
+
+<section class="page" id="preview">
+  <div class="running"><span>FrameDrop / Preview pipeline</span><span>A separate media path</span></div>
+  <h1>A preview is a tiny sample.</h1>
+  <div class="simple"><strong>Like a movie trailer</strong>You can see a sample before deciding to download. The sample is prepared separately and does not mean the full file is ready.</div>
+  <h2>From paste to playback</h2>
+  <ol>
+    <li><code>schedulePreview()</code> cancels the previous preview and cleans its blob URLs. Ordinary typing waits <b>450 ms</b>; recognized paste/drop/replacement inputs request immediately.</li>
+    <li>The browser requests <b>cover</b> and <b>preview</b> in parallel. A cover can appear before video rendering finishes. No cover is a valid <code>204</code> response.</li>
+    <li>yt-dlp or the Instagram adapter finds preview metadata. Extracted URLs must match approved CDN families and HTTPS rules. Instagram chooses the first carousel item.</li>
+    <li>Photos become JPEG. Videos become a muted H.264 MP4 loop. FFmpeg scales within <b>1920 x 1080 landscape</b> or <b>1080 x 1920 portrait</b> without upscaling.</li>
+    <li>Where Media Source Extensions support the codec, fragments play as they arrive. Otherwise the browser waits for the response blob. Videos loop, play inline, and respect reduced motion.</li>
+  </ol>
+  <h2>Which moments are shown?</h2>
+  <p>A video up to <b>16 seconds</b> is previewed in full. Longer videos contribute four <b>4-second</b> scenes, one from each quarter, in time order. When YouTube supplies replay heatmap data, a high-value moment is preferred in each quarter; otherwise the quarter's middle is used.</p>
+  <h2>How does seeking avoid a whole-file download?</h2>
+  <p><code>withVideoInput()</code> retrieves blocks through curl. A temporary loopback HTTP bridge lets FFmpeg seek into one validated source using byte ranges. Blocks are cached during that preview; unexpected ranges or changing total file lengths fail explicitly. Small whole-file responses can use a temporary local file instead.</p>
+  <div class="note"><b>Preview is re-encoded; downloads are different.</b> Video previews use libx264, CRF 18, yuv420p, no audio, and fragmented MP4 output. This processing does not set the full download's quality or resolution.</div>
+  <p class="small">The most recently completed preview is reusable for two minutes. YouTube cache keys use the video ID; Instagram uses its normalized URL. This is one server-memory result, not a durable preview library. Failed previews show Retry and do not automatically disable a supported full-download request.</p>
+  <p class="source">Sources: app.js / schedulePreview, loadPreview; media-preview.js / moments, renderVideo, previewMedia; preview-input.js / fetchRange, withVideoInput.</p>
+  <div class="folio"><span>Preview dimensions describe the preview, not a download limit</span></div>
+</section>
+
+<section class="page" id="saving">
+  <div class="running"><span>FrameDrop / File delivery</span><span>Three real save paths</span></div>
+  <h1>Ready. Now save it.</h1>
+  <table>
+    <colgroup><col style="width:29%"><col style="width:40%"><col></colgroup>
+    <thead><tr><th>Preference</th><th>What the page actually does</th><th>What success means</th></tr></thead>
+    <tbody>
+      <tr><td>System downloader ON</td><td>Create and click an anchor to <code>/api/download/{id}/file</code>; keep the file link visible.</td><td>A browser download was requested, not proof it reached disk.</td></tr>
+      <tr><td>OFF, no folder</td><td>Show Download file; wait for the user to click it.</td><td>The file is ready on the server. No automatic transfer.</td></tr>
+      <tr><td>OFF, chosen folder</td><td>Fetch the prepared file and stream it to a writable File System Access handle.</td><td>Report Saved only after the stream/write closes successfully.</td></tr>
+    </tbody>
+  </table>
+  <h2>Folder saving, precisely</h2>
+  <ol>
+    <li><code>showDirectoryPicker({mode:"readwrite"})</code> asks the user to choose a folder. The returned object is a permission-controlled directory handle, not a plain unrestricted path.</li>
+    <li>The handle is remembered in IndexedDB where supported. The next download checks <code>queryPermission()</code> and, when needed, <code>requestPermission()</code> before starting the backend job.</li>
+    <li><code>downloadFilename()</code> reads the UTF-8 Content-Disposition filename, replaces unsafe filename characters, trims trailing dots/spaces, and caps the result at 200 characters.</li>
+    <li><code>saveToDirectory()</code> checks whether that name exists. If it does, it refuses the write and leaves the browser fallback link. Otherwise it creates a file and pipes response bytes into its writable stream.</li>
+    <li>Writing errors show a visible failure and the same browser fallback link. A denied folder permission stops this submission before creating a server job.</li>
+  </ol>
+  <div class="simple"><strong>Why not just remember a folder name?</strong>A name does not grant permission to write. A saved handle and permission checks are what make folder saving real.</div>
+  <p>The pre-write existence check avoids intentional overwrites but is <b>not an atomic filesystem reservation</b> against another application creating that filename at the same moment. Do not treat it as a cross-process locking guarantee.</p>
+  <div class="note"><b>Browser support:</b> directory picking is available only in supporting browsers and permission contexts. Clipboard and folder APIs can be denied. Unsupported browsers use normal downloads and visible guidance. Picking a folder is cancelled without replacing the old location; a server-side temporary copy still exists until normal cleanup.</div>
+  <p class="source">Sources: app.js / restoreSavedDirectory, confirmDirectoryPermission, downloadFilename, saveToDirectory, deliverDownload.</p>
+  <div class="folio"><span>There are two copies during folder delivery: server temp and destination</span></div>
+</section>
+
+<section class="page" id="storage">
+  <div class="running"><span>FrameDrop / Data model</span><span>Memory and persistence</span></div>
+  <h1>What gets remembered?</h1>
+  <div class="simple"><strong>Desk versus notebook</strong>Memory is like paper on your desk: restarting clears it. Persistent browser storage is like a notebook: it can survive a refresh, unless storage is cleared or unavailable.</div>
+  <table>
+    <colgroup><col style="width:25%"><col style="width:43%"><col></colgroup>
+    <thead><tr><th>Location</th><th>Actual data</th><th>Lifetime</th></tr></thead>
+    <tbody>
+      <tr><td>localStorage</td><td>Key <code>framedrop.preferences.v1</code>; theme and systemDownloader boolean.</td><td>Until browser data is cleared or replaced; storage may be unavailable.</td></tr>
+      <tr><td>IndexedDB</td><td>Database <code>framedrop</code>, version 1; object store <code>directories</code>; key <code>downloads</code> holds a directory handle.</td><td>Survives refresh where supported. Permission may need renewal.</td></tr>
+      <tr><td>Browser memory</td><td>Current URL, busy state, AbortControllers, current preview blob URLs, chosen handle.</td><td>Page/session lifetime.</td></tr>
+      <tr><td>Node memory</td><td><code>jobs</code> Map, <code>engines</code> Map, capacity counters, last preview buffer and expiry timer.</td><td>Server process lifetime; preview/job timers expire entries.</td></tr>
+      <tr><td>OS temporary disk</td><td><code>video-download-*</code> job directories and <code>framedrop-preview-*</code> preview work directories.</td><td>Jobs: 1 hour after processing finishes. Preview work: finally cleanup.</td></tr>
+      <tr><td>User destination</td><td>Browser download or folder-written media/ZIP.</td><td>Managed by the user, not the job cleanup timer.</td></tr>
+    </tbody>
+  </table>
+  <h2>Example preference record</h2>
+  <pre>{
+  "theme": "system",
+  "systemDownloader": true
+}</pre>
+  <h2>Internal job shape</h2>
+  <p>A UUID maps to an ordinary mutable object with <code>status</code>, <code>directory</code>, optional <code>progress</code>, then <code>file</code> or <code>error</code>, plus a cleanup timer. The public status response does not return the server directory or output path.</p>
+  <p>There is no SQL database, account profile, saved download-history service, or restart recovery. After a server restart, old job IDs are unknown even if unfinished temporary files remain on disk. A successful file can be fetched again before its job expires.</p>
+  <div class="note"><b>Storage is origin-specific:</b> using a different port creates a different browser origin. Theme and folder records from port 3000 are not automatically shared with port 3001. A saved preference that cannot be read or written produces a visible notice.</div>
+  <p class="source">Sources: app.js / PREFERENCES_KEY, directoryPreference; server.js / jobs, engines, removeJob and RETENTION_MS.</p>
+  <div class="folio"><span>No permanent media library is maintained by the server</span></div>
+</section>
+
+<section class="page" id="limits">
+  <div class="running"><span>FrameDrop / Operational specification</span><span>Limits and timing</span></div>
+  <h1>The important numbers.</h1>
+  <p class="lead">These are implementation settings, not speed guarantees. Network access, source formats, disk speed, and provider limits still matter.</p>
+  <table>
+    <colgroup><col style="width:40%"><col style="width:24%"><col></colgroup>
+    <thead><tr><th>Setting</th><th>Value</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td>Full download capacity</td><td>1 active job</td><td>Global per server, not per tab. No queue.</td></tr>
+      <tr><td>Preview / cover capacity</td><td>2 / 4 active</td><td>Additional uncached work returns 429.</td></tr>
+      <tr><td>POST body / media URL</td><td>8192 bytes / 2048 characters</td><td>Small JSON contract and bounded link input.</td></tr>
+      <tr><td>Browser typing delay</td><td>450 ms</td><td>Preview debounce, not download delay.</td></tr>
+      <tr><td>Browser status wait</td><td>1000 ms</td><td>Wait between incomplete polls, plus request time.</td></tr>
+      <tr><td>Tool check timeout</td><td>10 seconds</td><td>Each required command/import check.</td></tr>
+      <tr><td>Full downloader watchdog</td><td>1 hour</td><td>Node kills the child when the timer fires.</td></tr>
+      <tr><td>Job retention</td><td>1 hour after processing</td><td>Not one hour after first file retrieval.</td></tr>
+      <tr><td>Last-preview reuse</td><td>120 seconds</td><td>One last completed result per server.</td></tr>
+      <tr><td>Cover transfer / subprocess</td><td>5 / 6 seconds</td><td>1 MiB subprocess buffer; 3 redirect maximum.</td></tr>
+      <tr><td>Preview metadata extraction</td><td>45 seconds</td><td>Separate from rendering.</td></tr>
+      <tr><td>Video rendering / bridge</td><td>90 / 120 seconds</td><td>Stage limits, not one total request deadline.</td></tr>
+      <tr><td>Range curl / subprocess</td><td>25 / 30 seconds</td><td>Timeout per byte-range retrieval.</td></tr>
+      <tr><td>Video range block size</td><td>1 MiB, max 64 blocks</td><td>Bounds unique blocks fetched for one preview.</td></tr>
+      <tr><td>Small whole-file/photo input</td><td>16 MiB</td><td>Whole-response exception and photo transfer cap.</td></tr>
+      <tr><td>Video / photo render buffer</td><td>32 / 24 MiB</td><td>Maximum collected subprocess output buffers.</td></tr>
+      <tr><td>Python download socket timeout</td><td>30 seconds</td><td>Normal YouTube and Instagram media paths.</td></tr>
+    </tbody>
+  </table>
+  <p class="small"><b>MiB</b> means 1,048,576 bytes. The range bridge is not a universal exact 64 MiB total-transfer quota: the first block can accept a small whole-file response up to 16 MiB. Stage-specific buffers, source checks, and deadlines work together.</p>
+  <p class="small"><b>No benchmark was performed for this document.</b> There is no tested throughput SLA, full-download size quota, or public multi-user capacity promise. Preview re-encoding costs CPU; full media downloads and merges cost network bandwidth and disk space.</p>
+  <p class="source">Sources: constants and subprocess options in server.js, app.js, media-preview.js, preview-input.js, and both Python downloaders.</p>
+  <div class="folio"><span>A timeout is a limit, not a target completion time</span></div>
+</section>
+
+<section class="page" id="boundaries">
+  <div class="running"><span>FrameDrop / Trust boundaries</span><span>Privacy and local use</span></div>
+  <h1>Local does not mean<br>no network.</h1>
+  <div class="simple"><strong>A useful boundary</strong>The front desk is on your computer. The media still lives outside your computer until it is fetched. Only use media you own or have permission to save.</div>
+  <h2>Boundaries already present in the implementation</h2>
+  <ul>
+    <li><b>Local listener:</b> the main server binds to <code>127.0.0.1</code>, not every network interface. It checks Host against the actual loopback port and checks Origin when that header is present.</li>
+    <li><b>Media link allowlist:</b> accepted platform hostnames and URL shapes are checked on both frontend and server. Arbitrary webpage or file-download URLs are not a supported input.</li>
+    <li><b>Preview source rules:</b> extracted preview URLs must be HTTPS and in the approved YouTube/Instagram CDN families. Forwarded metadata headers are limited to User-Agent, Referer, and Origin, with newline checks.</li>
+    <li><b>Process launching:</b> commands receive argument arrays rather than interpolated shell command strings. The returned downloader filename must resolve directly inside its assigned job directory.</li>
+    <li><b>Page restrictions:</b> the HTML response uses a self-origin Content Security Policy, permits blob media/images, blocks base-URL changes, and disallows framing. Static/media responses set no-sniff where implemented.</li>
+    <li><b>Browser file access:</b> folder selection and permission checks are delegated to the browser. A remembered folder handle is not unrestricted access to the disk.</li>
+  </ul>
+  <h2>What it does not provide</h2>
+  <p>There are no accounts, passwords, user roles, authentication middleware, encrypted local HTTP, per-user job ownership, durable audit logs, or cloud storage. Local API traffic uses HTTP; provider-facing media paths use platform HTTPS where required by their implementations.</p>
+  <p>This is a <b>local-use tool</b>, not a ready-made public service. Do not expose it on the internet or assume a random UUID replaces authentication. This document describes the code; it is not a security audit or a security certification.</p>
+  <h2>Privacy and lifetime</h2>
+  <p>The inspected application has no analytics/telemetry sending code in its runtime source files, and no login/cookie-import UI. Public platforms/CDNs still receive normal metadata and media requests. Browser-managed download history and operating-system artifacts are outside FrameDrop's retention model.</p>
+  <div class="note"><b>Restart caveat:</b> normal cleanup timers live in process memory. A stopped/crashed server cannot run those timers, so known job directories may require careful manual inspection and cleanup later. Never broadly delete the system temporary directory.</div>
+  <p class="source">Sources: server.js / Host, Origin, CSP, parseMediaLink and output-path validation; media-preview.js / stream and header checks; app.js / directory permissions.</p>
+  <div class="folio"><span>Existing controls are documented here without claiming production hardening</span></div>
+</section>
+
+<section class="page" id="tests">
+  <div class="running"><span>FrameDrop / Verification</span><span>Tests and evidence</span></div>
+  <h1>Tests that ask questions.</h1>
+  <p>A test is a repeatable question. For example: if folder permission is denied, does the app stop before starting a backend job?</p>
+  <table>
+    <colgroup><col style="width:32%"><col style="width:12%"><col></colgroup>
+    <thead><tr><th>Test file</th><th>Cases</th><th>What the cases cover</th></tr></thead>
+    <tbody>
+      <tr><td><code>app.test.js</code></td><td>6</td><td>Themes/menus, supported URLs, browser/manual delivery, folder streaming and collisions, write failure, denied permission/corrupt preferences.</td></tr>
+      <tr><td><code>server.test.js</code></td><td>7</td><td>URL parsing, Instagram API flow/single-job limit, missing tools, independent previews, progressive bytes/cache reuse, and YouTube progress/error translation.</td></tr>
+      <tr><td><code>media-preview.test.js</code></td><td>2</td><td>Scene selection and real FFmpeg rendering of four distinct sample scenes. The FFmpeg case can skip if the executable is missing.</td></tr>
+      <tr><td><code>test_instagram.py</code></td><td>5</td><td>First-item preview, best photo, ordered mixed-media ZIP, image dimensions, and rejecting a thumbnail-only Reel.</td></tr>
+      <tr><td><code>test_youtube.py</code></td><td>4</td><td>Concurrent track transfer, native muxed stream, timeout refresh/resume without refetching audio, and timeout-only recovery.</td></tr>
+    </tbody>
+  </table>
+  <h2>Run the existing checks</h2>
+  <pre>npm test</pre>
+  <p class="small">Node discovers the three <code>*.test.js</code> files: 15 top-level tests. Frontend tests use Node VM/browser doubles; server tests inject fake media workers. These are not live-provider end-to-end checks.</p>
+  <pre># Windows PowerShell, from the project folder:
+$env:PATH = "$PWD\.tools\bin;$env:PATH"
+$env:PYTHONDONTWRITEBYTECODE = "1"
+.\.tools\cpython\tools\python.exe -m unittest `
+  test_instagram.py test_youtube.py</pre>
+  <p class="small">The Python suite uses local sample servers, controlled metadata, temporary files, and FFmpeg. It contains 9 test methods, not a proof that a particular live Instagram or YouTube URL works today.</p>
+  <h2>Evidence status for this specification</h2>
+  <p>The saved standalone validation report dated <b>9 December 2026, 14:12 UTC</b> records <b>15 Node tests passed, zero failed</b>, and a successful page-serving assertion. Its normalized test-count parser failed; the embedded TAP output is the evidence for the 15/15 count.</p>
+  <div class="note"><b>No fresh application test run was performed for this documentation-only task.</b> Test inventory was checked against current source. The PDF was independently checked for page count, text, and layout. Prior browser checks used controlled media responses, not a guarantee of current provider access.</div>
+  <p class="source">Sources: the five test files; .tsupgrader/runtime-validation/eval-plan.json and standalone-result.json.</p>
+  <div class="folio"><span>Count tests carefully and separate simulated inputs from live integration</span></div>
+</section>
+
+<section class="page" id="troubleshooting">
+  <div class="running"><span>FrameDrop / Operations</span><span>Fix the right layer</span></div>
+  <h1>When something goes wrong.</h1>
+  <div class="simple"><strong>Find the broken step</strong>Did the page fail to open, the media fail to download, or the finished file fail to save? Those are three different problems.</div>
+  <table>
+    <colgroup><col style="width:27%"><col style="width:34%"><col></colgroup>
+    <thead><tr><th>Symptom</th><th>Likely layer</th><th>Safe next step</th></tr></thead>
+    <tbody>
+      <tr><td>Page will not open</td><td>Local Node process or wrong port</td><td>Run npm start; use the address printed by that terminal.</td></tr>
+      <tr><td>Invalid host / origin</td><td>Local HTTP guard</td><td>Use http://127.0.0.1:PORT, not localhost or a LAN address.</td></tr>
+      <tr><td>Address already in use</td><td>Another listener uses the port</td><td>Choose a different PORT. Do not terminate an unrelated process.</td></tr>
+      <tr><td>Download stays disabled</td><td>Empty or unsupported URL, or active job</td><td>Check the hint and supported shapes on page 09.</td></tr>
+      <tr><td>Clipboard access unavailable</td><td>Browser permission/support</td><td>Paste manually into the field.</td></tr>
+      <tr><td>Preview fails, Download enabled</td><td>Separate preview path</td><td>Retry preview, or try Download if the supported link is yours to save.</td></tr>
+      <tr><td>Missing/unavailable tools</td><td>Python imports, yt-dlp, FFmpeg, or curl</td><td>Check private tools/PATH and the README. A working page alone does not check them.</td></tr>
+      <tr><td>Instagram refuses access</td><td>Provider anonymous-access restrictions</td><td>Check public availability without signing in. Private/login-only media is unsupported.</td></tr>
+      <tr><td>YouTube stops sending data</td><td>Network/provider timeout</td><td>Allow the implemented retry; if it fails, check connectivity and try later.</td></tr>
+      <tr><td>Folder picker absent/denied</td><td>Browser capability or permission</td><td>Use browser downloads, or select an allowed folder in a supporting browser.</td></tr>
+      <tr><td>File ready, folder save fails</td><td>Destination disk/write permission</td><td>Read the error. Use Download file; inspect free space and filename collisions.</td></tr>
+      <tr><td>Job missing after refresh/restart</td><td>Expiration or lost server memory</td><td>A page refresh alone does not clear server jobs, but restart/expiry does. Start again if needed.</td></tr>
+    </tbody>
+  </table>
+  <h2>Useful observations to keep</h2>
+  <p>Copy the visible error, note whether a preview appeared, record the browser and time, and check the Node terminal. Browser developer tools can show request paths, HTTP statuses, and console warnings. Do not include private media links, directory names, or sensitive query parameters in public bug reports.</p>
+  <p class="small"><b>No feedback address is configured:</b> Help provides local guidance but does not invent an email contact or submit a report to an external service. No dedicated health, metrics, or administrative endpoint exists.</p>
+  <p class="source">Sources: README.md; index.html / help details; app.js and server.js / visible error paths.</p>
+  <div class="folio"><span>Read the error before changing dependencies or deleting files</span></div>
+</section>
+
+<section class="page" id="glossary">
+  <div class="running"><span>FrameDrop / Vocabulary</span><span>Simple words, precise meanings</span></div>
+  <h1>The technical dictionary.</h1>
+  <table>
+    <colgroup><col style="width:23%"><col style="width:38%"><col></colgroup>
+    <thead><tr><th>Word</th><th>Simple explanation</th><th>FrameDrop example</th></tr></thead>
+    <tbody>
+      <tr><td>Frontend</td><td>The part you see and interact with.</td><td>HTML, CSS, and app.js in the browser.</td></tr>
+      <tr><td>Backend / server</td><td>The program that receives work requests.</td><td>Node running server.js.</td></tr>
+      <tr><td>API / endpoint</td><td>A contract / an address for one operation.</td><td>POST /api/download.</td></tr>
+      <tr><td>HTTP / HTTPS</td><td>Rules for requests and replies; HTTPS adds transport encryption.</td><td>Local page uses HTTP; public media sources use HTTPS as specified.</td></tr>
+      <tr><td>JSON</td><td>A text format for structured data.</td><td><code>{"status":"ready"}</code></td></tr>
+      <tr><td>Process / subprocess</td><td>A running program / one started by another program.</td><td>Node starts Python or FFmpeg.</td></tr>
+      <tr><td>Asynchronous / polling</td><td>Work continues while you wait / ask repeatedly whether it is done.</td><td>202 ticket, then GET status.</td></tr>
+      <tr><td>UUID</td><td>A long identifier used as a unique label.</td><td>A download job ID, not a password.</td></tr>
+      <tr><td>CDN</td><td>Servers that deliver copies of content.</td><td>Platform video/image source hosts.</td></tr>
+      <tr><td>Stream / byte range</td><td>Data arriving in pieces / a requested part of a file.</td><td>Folder pipeTo and preview seeking.</td></tr>
+      <tr><td>Codec / container</td><td>How media is encoded / the package holding tracks.</td><td>H.264 is a codec; MP4/MKV are containers.</td></tr>
+      <tr><td>Merge / re-encode</td><td>Package tracks together / calculate newly encoded media.</td><td>Downloads can copy tracks; previews re-encode.</td></tr>
+      <tr><td>Carousel / ZIP</td><td>One post with several items / one archive containing files.</td><td>Ordered Instagram items in a ZIP.</td></tr>
+      <tr><td>Cache / debounce</td><td>Reuse a recent result / wait for typing to settle.</td><td>120-second last preview / 450 ms typing delay.</td></tr>
+      <tr><td>Blob URL</td><td>A temporary browser address for in-memory data.</td><td>The current preview image or video.</td></tr>
+      <tr><td>Handle / permission</td><td>A controlled reference / approval to use it.</td><td>A selected directory needs write access.</td></tr>
+      <tr><td>Origin / loopback</td><td>Scheme+host+port / a network address for this computer.</td><td>http://127.0.0.1:3000.</td></tr>
+      <tr><td>Timeout / retry</td><td>A maximum wait / another attempt.</td><td>Refresh a timed-out YouTube stream once.</td></tr>
+    </tbody>
+  </table>
+  <div class="note"><b>Quick self-check:</b> Why can the page say "ready" while no file has been saved? Because ready describes the server job; browser delivery or the folder write is a later step.</div>
+  <div class="folio"><span>If you can explain the journey in your own words, you understand the core</span></div>
+</section>
+
+<section class="page" id="maintenance">
+  <div class="running"><span>FrameDrop / Developer reference</span><span>Source index and maintenance</span></div>
+  <h1>Where to look next.</h1>
+  <table>
+    <colgroup><col style="width:33%"><col></colgroup>
+    <thead><tr><th>Question or change</th><th>Source and important symbols</th></tr></thead>
+    <tbody>
+      <tr><td>Change layout or theme colors</td><td><code>index.html</code>, <code>style.css</code>; theme CSS variables and responsive media queries.</td></tr>
+      <tr><td>Change theme/menu behavior</td><td><code>app.js</code>: <code>applyTheme</code>, <code>setPanel</code>, <code>closePanels</code>, preference helpers.</td></tr>
+      <tr><td>Understand accepted links</td><td><code>app.js</code>: <code>isSupportedMediaUrl</code>; <code>server.js</code>: <code>parseMediaLink</code>. Keep both aligned.</td></tr>
+      <tr><td>Understand save modes</td><td><code>app.js</code>: <code>directoryPreference</code>, <code>confirmDirectoryPermission</code>, <code>saveToDirectory</code>, <code>deliverDownload</code>.</td></tr>
+      <tr><td>Understand API/job behavior</td><td><code>server.js</code>: <code>createServer</code>, <code>checkTools</code>, <code>downloadMedia</code>, <code>removeJob</code>.</td></tr>
+      <tr><td>Understand YouTube transfer</td><td><code>youtube_download.py</code>: <code>download_video</code>, <code>direct_pair</code>, <code>fetch_pair</code>.</td></tr>
+      <tr><td>Understand Instagram output</td><td><code>instagram_download.py</code>: <code>PublicPostIE</code>, <code>post_permalink</code>, <code>download_post</code>.</td></tr>
+      <tr><td>Understand previews</td><td><code>media-preview.js</code>: <code>moments</code>, <code>renderVideo</code>, <code>previewMedia</code>; <code>preview-input.js</code>: <code>fetchRange</code>, <code>withVideoInput</code>.</td></tr>
+    </tbody>
+  </table>
+  <h2>A safe change checklist</h2>
+  <ol>
+    <li>Read the implementation and relevant existing test before changing a behavior.</li>
+    <li>Do not add a visible option unless its actual request, processing, delivery, and failure paths exist. Quality/carousel alternatives currently require backend work.</li>
+    <li>Keep the two URL validators aligned and maintain server-side checks.</li>
+    <li>Preserve the downloader's final-filename protocol and progress prefix when editing helpers.</li>
+    <li>Keep <code>package.json</code> version and the HTML <code>application-version</code> meta tag in sync. The UI does not fetch package metadata dynamically.</li>
+    <li>Run the smallest relevant tests, then verify real browser interactions and permission/error states for UI changes.</li>
+  </ol>
+  <h2>Evidence and scope</h2>
+  <p class="small">This document was prepared on <b>11 December 2026</b> from the application source files, README, dependency declarations, five test files, and the saved standalone report. Application version is <b>1.0.0</b>. Provider internals, live media availability, production deployment readiness, throughput, and universal browser support were not verified or promised.</p>
+  <p class="small">The companion API inventory is saved at <code>.github\modernize\assessment\engines\facts\api-service-contracts.md</code>. This PDF's editable print source is <code>docs\FrameDrop-Technical-Specification.html</code>. Both document the existing project; neither changes its runtime.</p>
+  <div class="note"><b>The core, in one sentence:</b> a browser asks a local Node server to prepare public media with specialized tools, watches the job, then requests or confirms the final save.</div>
+  <div class="folio"><span>End of specification / Keep the document aligned with future code changes</span></div>
+</section>
+</body>
+</html>

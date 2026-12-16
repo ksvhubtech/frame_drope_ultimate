@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FrameDrop User Manual</title>
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  html { font: 11pt/1.48 "Segoe UI", Arial, sans-serif; color: #171717; background: #e8e8e8; }
+  body { margin: 0; }
+  .page { width: 210mm; height: 297mm; margin: 7mm auto; padding: 15mm 19mm 22mm; position: relative; background: white; break-after: page; }
+  .page:last-child { break-after: auto; }
+  header, footer { display: flex; justify-content: space-between; align-items: baseline; color: #555; font-size: 8.5pt; }
+  header { padding-bottom: 3mm; border-bottom: 1px solid #222; letter-spacing: .08em; text-transform: uppercase; }
+  header b { color: #111; }
+  footer { position: absolute; bottom: 10mm; left: 19mm; right: 19mm; border-top: 1px solid #c9c9c9; padding-top: 2mm; }
+  footer a { color: inherit; }
+  main { padding-top: 9mm; }
+  h1, h2, h3, p, ol, dl, figure { margin: 0; }
+  h1, h2 { font-size: 28pt; line-height: 1.12; font-weight: 650; letter-spacing: -.035em; }
+  h3 { font-size: 13pt; line-height: 1.25; margin: 6mm 0 2mm; }
+  .lead { color: #464646; font-size: 12.5pt; margin-top: 2.5mm; max-width: 62ch; }
+  p + p { margin-top: 2mm; }
+  strong, dt { font-weight: 650; }
+  a { color: #171717; text-underline-offset: .15em; }
+  ol { padding-left: 6.5mm; }
+  li { padding-left: 1mm; margin: 1.6mm 0; }
+  li::marker { font-weight: 650; }
+  code, kbd, .number { font-family: Consolas, "Courier New", monospace; font-size: .96em; }
+  .box { margin: 5mm 0; padding: 4mm 5mm; border-left: 2pt solid #222; background: #f3f3f3; }
+  .box h3 { margin: 0 0 1.5mm; }
+  .contents { display: grid; grid-template-columns: 1fr 1fr; gap: 0 7mm; }
+  .contents a { display: flex; justify-content: space-between; padding: 2mm 0; border-top: 1px solid #ccc; text-decoration: none; }
+  .contents span { color: #555; }
+  .rows { margin-top: 3mm; }
+  .rows div { display: grid; grid-template-columns: 47mm 1fr; gap: 4mm; border-top: 1px solid #c9c9c9; padding: 2.5mm 0; }
+  dd { margin: 0; }
+  .trouble div { grid-template-columns: 50mm 1fr; padding: 3mm 0; }
+  figure { margin: 4mm 0; padding: 4mm 5mm; background: #f4f4f4; }
+  figcaption { margin-top: 1mm; font-size: 9.5pt; color: #444; }
+  svg { width: 100%; height: auto; display: block; }
+  svg text { fill: #202020; font: 14px "Segoe UI", Arial, sans-serif; }
+  svg .time { font: bold 15px Consolas, monospace; }
+  @media print {
+    html { background: white; }
+    .page { margin: 0; }
+    * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+<section class="page" id="start">
+  <header><b>FrameDrop</b><span>User manual &nbsp; / &nbsp; Version 1.0</span></header>
+  <main>
+    <h1>FrameDrop User Manual</h1>
+    <p class="lead">Save an original video or turn part of it into a framed clip. Use this guide for YouTube videos and public Instagram posts you own or have permission to download.</p>
+
+    <h3>Open FrameDrop</h3>
+    <p>On the computer running the app, open <a href="http://127.0.0.1:3000">http://127.0.0.1:3000</a>. If it is not already running, open a terminal in the project folder, run <code>npm start</code>, and leave the terminal open while you work.</p>
+
+    <h3>Save your first video</h3>
+    <ol>
+      <li><strong>Paste a link.</strong> Copy the link to one YouTube video or Short, or one public Instagram post or Reel. Select <strong>Paste</strong>, or click the link field and press <kbd>Ctrl+V</kbd> on Windows.</li>
+      <li><strong>Keep the original.</strong> Leave <strong>Aspect ratio</strong> on <strong>Original</strong> and <strong>Duration</strong> on <strong>Full video</strong>. These settings preserve the source framing without an extra encoding pass.</li>
+      <li><strong>Select Download.</strong> Keep the app running. By default, your browser saves the finished file. If you see <strong>Download file</strong> or <strong>Save file</strong>, select it to save your copy.</li>
+    </ol>
+
+    <aside class="box"><h3>What you get</h3>
+      <p>A single video or photo is saved as one file. An Instagram carousel is saved as one ZIP, with its items in post order. Cropped or trimmed videos are exported as MP4. Resolution is chosen automatically from what the platform provides.</p>
+    </aside>
+    <h3>Find a task</h3>
+    <nav class="contents" aria-label="Contents">
+      <a href="#framing">Choose a ratio or clip <span>02</span></a>
+      <a href="#editor">Frame with keyframes <span>03</span></a>
+      <a href="#saving">Read progress and save <span>04</span></a>
+      <a href="#help">Solve a problem <span>05</span></a>
+    </nav>
+  </main>
+  <footer><span>Quick start</span><span>01 / 05</span></footer>
+</section>
+
+<section class="page" id="framing">
+  <header><b>FrameDrop</b><span>Video export</span></header>
+  <main>
+    <h2>Choose what to export</h2>
+    <p class="lead">Duration controls <em>when</em> the exported video starts and ends. Aspect ratio controls <em>which part of the picture</em> stays visible. You can change either one or both.</p>
+
+    <h3>1. Choose the shape</h3>
+    <p>Use <strong>16:9</strong> for landscape, <strong>9:16</strong> for a vertical video, <strong>1:1</strong> for a square, or <strong>4:5</strong> for a shorter portrait. For a different shape, select <strong>Custom ratio</strong> and enter width and height, for example <code>4:3</code>.</p>
+    <p>A ratio export fills the frame rather than stretching the subject or adding padding. It checks for consistent black borders before cropping. To keep everything, including any existing borders, use <strong>Original</strong>.</p>
+
+    <h3>2. Choose the duration</h3>
+    <p>Select <strong>Full video</strong> or <strong>Time range</strong>. For a range, enter <strong>Start</strong> and <strong>End</strong> as seconds, <code>m:ss</code> or <code>h:mm:ss</code>. Fractions such as <code>0:12.500</code> work too. Use the original video clock, not the short preview loop.</p>
+    <aside class="box"><strong>Example:</strong> Start <code>2:26</code>, End <code>2:57</code> saves a 31-second clip. Choose <strong>Original</strong> to trim without cropping, or <strong>9:16</strong> to turn the same clip into portrait.</aside>
+
+    <h3>3. Decide how the frame moves</h3>
+    <p>The <strong>Framing</strong> menu appears after you choose a non-original ratio.</p>
+    <dl class="rows">
+      <div><dt>Auto-follow</dt><dd>Let FrameDrop follow sustained movement. It follows visible motion and detail, not a named person.</dd></div>
+      <div><dt>Center · no movement</dt><dd>Keep a steady crop in the middle, even when the subject moves. Use this to avoid unwanted pans.</dd></div>
+      <div><dt>Timed moves · video editor</dt><dd>See the footage and drag the crop over your subject at specific times. Follow the example on <a href="#editor">page 3</a>.</dd></div>
+      <div><dt>Timed moves · enter times</dt><dd>Set a <strong>Starting position</strong>, then <strong>Add move</strong> and enter its start, finish and end position. The frame holds between moves. Use up to 32 non-overlapping moves.</dd></div>
+    </dl>
+  </main>
+  <footer><a href="#start">Back to quick start</a><span>02 / 05</span></footer>
+</section>
+
+<section class="page" id="editor">
+  <header><b>FrameDrop</b><span>Worked example</span></header>
+  <main>
+    <h2>Hold a shot, then pan right</h2>
+    <p class="lead">A keyframe is a crop position at a specific source time. Two keyframes at the same position hold the shot still. Two at different positions create a smooth pan.</p>
+
+    <h3>Set up the shot</h3>
+    <p>Start with a landscape video at least 2:57 long. Select <strong>9:16</strong>, then <strong>Time range</strong> from <code>2:26</code> to <code>2:57</code>. Under <strong>Framing</strong>, choose <strong>Timed moves · video editor</strong> and click <strong>Open video editor</strong>. The editor loads the selected footage with its soundtrack, if present.</p>
+
+    <h3>Place three keyframes</h3>
+    <ol>
+      <li><strong>2:26 — start centered.</strong> The first keyframe is already at the start. Leave <strong>Focus position</strong> at 50%. The bright crop outline shows what will remain in the export.</li>
+      <li><strong>2:36 — keep the shot still.</strong> Scrub here, or type <code>2:36</code> in <strong>Go to source time</strong> and press Enter. Click <strong>Add keyframe</strong> without moving the crop.</li>
+      <li><strong>2:41 — follow the subject.</strong> Go to <code>2:41</code> and drag the crop to the right, or set <strong>Focus position</strong> to 80%. Moving the crop saves the keyframe. The frame holds there until 2:57.</li>
+    </ol>
+    <figure>
+      <svg viewBox="0 0 620 75" role="img" aria-label="Source timeline: hold at 50 percent from 2:26 to 2:36, pan to 80 percent by 2:41, then hold through 2:57.">
+        <text x="15" y="16" class="time">2:26</text><text x="209" y="16" text-anchor="middle" class="time">2:36</text><text x="302" y="16" text-anchor="middle" class="time">2:41</text><text x="605" y="16" text-anchor="end" class="time">2:57</text>
+        <path d="M22 37H598" fill="none" stroke="#777" stroke-width="1.5"/>
+        <path d="M22 31l6 6-6 6-6-6z M209 31l6 6-6 6-6-6z M302 31l6 6-6 6-6-6z" fill="#171717"/>
+        <path d="M598 31v12" fill="none" stroke="#171717" stroke-width="2"/>
+        <text x="114" y="65" text-anchor="middle">Hold center</text><text x="255" y="65" text-anchor="middle">Pan right</text><text x="450" y="65" text-anchor="middle">Hold right</text>
+      </svg>
+      <figcaption>Diamonds are saved keyframes. The final tick is the clip end; no fourth keyframe is needed.</figcaption>
+    </figure>
+
+    <h3>Review and export</h3>
+    <p>Select the first diamond and press <strong>Play</strong> to review the pan with sound. <strong>Mute</strong> silences the editor, not the export. Select any diamond to revisit its position; use <strong>Delete keyframe</strong> to remove it. You can adjust, but not delete, the first keyframe. Choose <strong>Download</strong> when the movement looks right.</p>
+    <p><strong>For fine adjustments:</strong> focus the timeline and press Left or Right for 0.1 seconds, or Shift + arrow for one second. A project can use up to 33 keyframes. If the crop removes height instead of width, 0% to 100% runs top to bottom.</p>
+  </main>
+  <footer><a href="#start">Back to quick start</a><span>03 / 05</span></footer>
+</section>
+
+<section class="page" id="saving">
+  <header><b>FrameDrop</b><span>Progress and files</span></header>
+  <main>
+    <h2>Read progress and save your file</h2>
+    <h3>While the editor opens</h3>
+    <dl class="rows">
+      <div><dt>1 of 2 · Fetching source</dt><dd>The percentage and time remaining describe the current transfer. If the source has separate streams, this is not a countdown for the entire edit.</dd></div>
+      <div><dt>2 of 2 · Preparing edit copy</dt><dd>After checking the footage, FrameDrop makes a seekable edit copy. This percentage starts a new step and tracks the selected clip or full video. It is not a second source download.</dd></div>
+    </dl>
+    <p><strong>Estimating time…</strong> means there is not yet a reliable estimate. Choose <strong>Cancel loading</strong> to stop preparation. The editor reuses the downloaded original for the final export, including source audio when present.</p>
+
+    <h3>While a download runs</h3>
+    <p>Find the video in <strong>Downloads</strong> below the form. The row shows the source, progress and an ETA when available. Choose <strong>Refresh</strong> to update the list, or <strong>Cancel</strong> on that row to stop preparation. Wait for <strong>Cancelled</strong> before starting another job.</p>
+    <p><strong>Ready to save</strong> means the server has prepared the file. It does not mean your browser has finished saving it. Use <strong>Save file</strong> in the history to retrieve it. If the browser transfer has already begun, cancel it in the browser's download manager instead.</p>
+
+    <h3>Choose where it goes</h3>
+    <dl class="rows">
+      <div><dt>Browser downloads</dt><dd>In <strong>Settings</strong>, leave <strong>Use System Downloader</strong> on for automatic browser downloads. Turn it off with no folder selected to get a <strong>Download file</strong> link instead.</dd></div>
+      <div><dt>A folder you choose</dt><dd>Select <strong>Settings → Default Save Location</strong>, choose a folder and allow writing. Where supported, FrameDrop saves directly there. Select <strong>Use browser downloads</strong> to switch back.</dd></div>
+    </dl>
+    <aside class="box"><strong>Save before restarting.</strong> Completed links are kept for up to one hour while the server runs. Restarting clears download history and editor drafts, but does not delete files you have already saved.</aside>
+  </main>
+  <footer><a href="#start">Back to quick start</a><span>04 / 05</span></footer>
+</section>
+
+<section class="page" id="help">
+  <header><b>FrameDrop</b><span>Quick reference</span></header>
+  <main>
+    <h2>When something looks wrong</h2>
+    <dl class="rows trouble">
+      <div><dt>Download is disabled</dt><dd>Use an individual video or public post link, not an Instagram profile, Story or private post. Check the message below the options. For a photo or carousel, use <strong>Original</strong> and <strong>Full video</strong>.</dd></div>
+      <div><dt>The preview skips ahead or has no sound</dt><dd>The <strong>Preview</strong> below the form is a highlight loop. It starts muted; click its speaker to unmute. In the keyframe editor, press <strong>Play</strong> to hear the selected footage. Choose <strong>Unmute</strong> if needed; <strong>No audio</strong> means the source has no audio track.</dd></div>
+      <div><dt>The preview will not load</dt><dd>Select <strong>Retry preview</strong>. You can still try <strong>Download</strong>. If the platform requires sign-in or has temporarily limited access, use an accessible public link or try again later.</dd></div>
+      <div><dt>The crop moves too much or will not move</dt><dd>Use <strong>Center · no movement</strong> for a locked shot, or place two keyframes at the same position for a deliberate hold. If the picture already matches your chosen ratio, there is no room to pan; choose a different ratio to reframe.</dd></div>
+      <div><dt>My edit disappeared</dt><dd>Changing the link, clip or ratio starts a fresh edit. Drafts are temporary: the server expires them one hour after the last request for their footage or export. Reopen the editor and set the keyframes again.</dd></div>
+      <div><dt>I cannot find the file</dt><dd>Check your browser's download list or your chosen folder. If FrameDrop reports a permission or filename conflict, use the offered download link. If folder selection is unavailable, set the save location in the browser instead.</dd></div>
+      <div><dt>The local site will not open</dt><dd>Run <code>npm start</code> from the project folder. Use the address printed in the terminal if the port has changed. For missing tools, see <strong>Requirements</strong> in the project's README. Keep the terminal open until you have saved the file.</dd></div>
+    </dl>
+    <aside class="box"><strong>In the app:</strong> Open <strong>Settings → Help &amp; Feedback</strong> for supported link examples. The top-right <strong>Theme</strong> menu switches between Light, Dark and System.</aside>
+  </main>
+  <footer><a href="#start">Back to quick start</a><span>05 / 05</span></footer>
+</section>
+</body>
+</html>

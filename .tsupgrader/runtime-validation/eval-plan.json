@@ -1,0 +1,27 @@
+{
+  "projectType": "server",
+  "devServer": {
+    "command": "node",
+    "args": ["server.js"],
+    "env": { "PORT": "39157" },
+    "url": "http://127.0.0.1:39157/"
+  },
+  "assertions": [
+    {
+      "name": "tests-pass",
+      "kind": "process",
+      "command": "npm",
+      "args": ["test"],
+      "verificationMethod": "test-results",
+      "expected": "0"
+    },
+    {
+      "name": "serves-preview-page",
+      "kind": "process",
+      "command": "node",
+      "args": ["--input-type=module", "-e", "import assert from 'node:assert/strict'; const r = await fetch('http://127.0.0.1:39157/'); assert.equal(r.status, 200); assert.match(await r.text(), /id=\"preview-title\"/);"],
+      "verificationMethod": "exit-code",
+      "expected": "0"
+    }
+  ]
+}

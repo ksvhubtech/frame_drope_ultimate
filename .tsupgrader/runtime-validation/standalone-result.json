@@ -1,0 +1,123 @@
+{
+  "planHash": "f3e36b361ca332c0a125386be87451e0f40e40ba261f1fc2273fa6fa3dd38578",
+  "phase": "standalone",
+  "recordedAtUtc": "2026-12-09T14:12:03.3955653Z",
+  "retryCount": 0,
+  "resetBaseline": false,
+  "complete": true,
+  "result": {
+    "setupSucceeded": true,
+    "setupDurationMs": 0,
+    "setupFailureOutput": null,
+    "assertions": [
+      {
+        "name": "tests-pass",
+        "kind": "process",
+        "verificationMethod": "test-results",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "\r\n\u003E video-downloader@1.0.0 test\r\n\u003E node --test\r\n\r\nTAP version 13\r\n# Subtest: theme preference persists, follows OS changes only in System mode, and menus dismiss\r\nok 1 - theme preference persists, follows OS changes only in System mode, and menus dismiss\r\n  ---\r\n  duration_ms: 9.3081\r\n  type: \u0027test\u0027\r\n  ...\r\n# Subtest: unsupported URLs disable Download and show a useful hint; supported URL shapes match the backend\r\nok 2 - unsupported URLs disable Download and show a useful hint; supported URL shapes match the backend\r\n  ---\r\n  duration_ms: 4.0767\r\n  type: \u0027test\u0027\r\n  ...\r\n# Subtest: browser/manual delivery preserves the original download API payload, loading, and file link\r\nok 3 - browser/manual delivery preserves the original download API payload, loading, and file link\r\n  ---\r\n  duration_ms: 5.3573\r\n  type: \u0027test\u0027\r\n  ...\r\n# Subtest: folder saving streams bytes, uses the server filename, and never overwrites an existing file\r\nok 4 - folder saving streams bytes, uses the server filename, and never overwrites an existing file\r\n  ---\r\n  duration_ms: 41.8045\r\n  type: \u0027test\u0027\r\n  ...\r\n# Subtest: write failure never reports Saved and retains a browser download fallback\r\nok 5 - write failure never reports Saved and retains a browser download fallback\r\n  ---\r\n  duration_ms: 3.3673\r\n  type: \u0027test\u0027\r\n  ...\r\n# Subtest: denied folder access prevents starting a backend job, and corrupt preferences are surfaced\r\nok 6 - denied folder access prevents starting a backend job, and corrupt preferences are surfaced\r\n  ---\r\n  duration_ms: 6.0174\r\n  type: \u0027test\u0027\r\n  ...\r\n# Subtest: keeps short videos intact and selects distinct, chronological replay peaks for long videos\r\nok 7 - keeps short videos intact and selects distinct, chronological replay peaks for long videos\r\n  ---\r\n  duration_ms: 4.1912\r\n  type: \u0027test\u0027\r\n  ...\r\n# Subtest: the rendered loop actually contains footage from all four quarters, even without extractor duration\r\nok 8 - the rendered loop actually contains footage from all four quarters, even without extractor duration\r\n  ---\r\n  duration_ms: 4129.4689\r\n  type: \u0027test\u0027\r\n  ...\r\n# Subtest: accepts individual YouTube URLs and rejects other addresses\r\nok 9 - accepts individual YouTube URLs and rejects other addresses\r\n  ---\r\n  duration_ms: 3.2459\r\n  type: \u0027test\u0027\r\n  ...\r\n# Subtest: recognizes individual Instagram posts, strips tracking, and excludes other links\r\nok 10 - recognizes individual Instagram posts, strips tracking, and excludes other links\r\n  ---\r\n  duration_ms: 1.1049\r\n  type: \u0027test\u0027\r\n  ...\r\n# Subtest: routes an Instagram post through the download API and preserves the single-job limit\r\nok 11 - routes an Instagram post through the download API and preserves the single-job limit\r\n  ---\r\n  duration_ms: 3211.0012\r\n  type: \u0027test\u0027\r\n  ...\r\n# Subtest: reports missing dependencies before starting a job\r\nok 12 - reports missing dependencies before starting a job\r\n  ---\r\n  duration_ms: 13.6706\r\n  type: \u0027test\u0027\r\n  ...\r\n# Subtest: previews use validated links and return inline media without starting a download\r\nok 13 - previews use validated links and return inline media without starting a download\r\n  ---\r\n  duration_ms: 21.7164\r\n  type: \u0027test\u0027\r\n  ...\r\n# Subtest: delivers the cover and first video bytes before rendering finishes, then reuses a completed loop\r\nok 14 - delivers the cover and first video bytes before rendering finishes, then reuses a completed loop\r\n  ---\r\n  duration_ms: 29.7211\r\n  type: \u0027test\u0027\r\n  ...\r\n# Subtest: exposes YouTube transfer progress only while a download is running\r\nok 15 - exposes YouTube transfer progress only while a download is running\r\n  ---\r\n  duration_ms: 29.0917\r\n  type: \u0027test\u0027\r\n  ...\r\n1..15\r\n# tests 15\r\n# suites 0\r\n# pass 15\r\n# fail 0\r\n# cancelled 0\r\n# skipped 0\r\n# todo 0\r\n# duration_ms 4406.4956\r\n",
+        "durationMs": 5747,
+        "testResults": {
+          "testFramework": "unknown",
+          "runnerDetectedFrom": "none",
+          "testsTotal": 0,
+          "testsPassed": 0,
+          "testsFailed": 0,
+          "testsSkipped": 0,
+          "parseFailed": true
+        }
+      },
+      {
+        "name": "serves-preview-page",
+        "kind": "process",
+        "verificationMethod": "exit-code",
+        "passed": true,
+        "timedOut": false,
+        "skipped": false,
+        "skippedReason": null,
+        "exitCode": 0,
+        "outputSample": "",
+        "durationMs": 356
+      }
+    ],
+    "executions": [
+      {
+        "source": "devServer",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "args": [
+          "server.js"
+        ],
+        "cwd": "c:\\Users\\VaibhavS\\.copilot\\chats\\e8c9c5e8-dbb8-4a29-b40c-b8f948ec777a",
+        "env": {
+          "PORT": "39157"
+        },
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": null,
+        "nodeVersion": null,
+        "packageManager": null,
+        "packageManagerExecutable": null,
+        "packageManagerVersion": null,
+        "cleanup": {
+          "RootProcessId": 33104,
+          "Completed": true,
+          "ProcessesObserved": 2,
+          "ProcessesTerminated": 2,
+          "Failure": null
+        }
+      },
+      {
+        "source": "tests-pass",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "args": [
+          "test"
+        ],
+        "cwd": "c:\\Users\\VaibhavS\\.copilot\\chats\\e8c9c5e8-dbb8-4a29-b40c-b8f948ec777a",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "nodeVersion": "v22.23.5",
+        "packageManager": "npm",
+        "packageManagerExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
+        "packageManagerVersion": "10.9.9",
+        "cleanup": {
+          "RootProcessId": 23896,
+          "Completed": true,
+          "ProcessesObserved": 17,
+          "ProcessesTerminated": 1,
+          "Failure": null
+        }
+      },
+      {
+        "source": "serves-preview-page",
+        "resolvedExecutable": "C:\\Program Files\\nodejs\\node.EXE",
+        "args": [
+          "--input-type=module",
+          "-e",
+          "import assert from \u0027node:assert/strict\u0027; const r = await fetch(\u0027http://127.0.0.1:39157/\u0027); assert.equal(r.status, 200); assert.match(await r.text(), /id=\u0022preview-title\u0022/);"
+        ],
+        "cwd": "c:\\Users\\VaibhavS\\.copilot\\chats\\e8c9c5e8-dbb8-4a29-b40c-b8f948ec777a",
+        "env": {},
+        "prependPath": [],
+        "platform": "win32",
+        "nodeExecutable": null,
+        "nodeVersion": null,
+        "packageManager": null,
+        "packageManagerExecutable": null,
+        "packageManagerVersion": null,
+        "cleanup": {
+          "RootProcessId": 36884,
+          "Completed": true,
+          "ProcessesObserved": 2,
+          "ProcessesTerminated": 1,
+          "Failure": null
+        }
+      }
+    ]
+  }
+}

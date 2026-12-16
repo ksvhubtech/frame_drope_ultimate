@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="application-version" content="1.0.0">
+  <title>FrameDrop — YouTube &amp; Instagram downloader</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/keyframe-editor.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <svg class="svg-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="icon-logo" viewBox="0 0 32 32">
+        <rect x="2.5" y="3" width="27" height="26" rx="6"/>
+        <path d="M3 11H29M8 3L14 11M17 3L23 11"/>
+        <path d="M13 16L21 20.5L13 25Z" fill="currentColor" stroke="none"/>
+      </symbol>
+      <symbol id="icon-sun" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4"/><path d="M12 2V4M12 20V22M2 12H4M20 12H22M5 5L6.5 6.5M17.5 17.5L19 19M5 19L6.5 17.5M17.5 6.5L19 5"/>
+      </symbol>
+      <symbol id="icon-moon" viewBox="0 0 24 24">
+        <path d="M21 13A9 9 0 0 1 11 3A9 9 0 1 0 21 13Z"/>
+      </symbol>
+      <symbol id="icon-system" viewBox="0 0 24 24">
+        <rect x="2" y="3.5" width="20" height="14" rx="2"/><path d="M8 21H16M12 17.5V21"/>
+      </symbol>
+      <symbol id="icon-settings" viewBox="0 0 24 24">
+        <path d="M9.5 3L10 1.5H14L14.5 3L15.5 5L18 5.2L20 7.5L19 10L20.5 12L19 14L20 16.5L18 18.8L15.5 19L14 22H10L8.5 19L6 18.8L4 16.5L5 14L3.5 12L5 10L4 7.5L6 5.2L8.5 5Z"/>
+        <circle cx="12" cy="12" r="3.5"/>
+      </symbol>
+      <symbol id="icon-link" viewBox="0 0 24 24">
+        <path d="M10 8L13 5A4.3 4.3 0 0 1 19 11L16 14M14 16L11 19A4.3 4.3 0 0 1 5 13L8 10M8.5 15.5L15.5 8.5"/>
+      </symbol>
+      <symbol id="icon-paste" viewBox="0 0 24 24">
+        <path d="M8 4H5A2 2 0 0 0 3 6V20A2 2 0 0 0 5 22H19A2 2 0 0 0 21 20V6A2 2 0 0 0 19 4H16"/>
+        <rect x="8" y="2" width="8" height="5" rx="1"/>
+      </symbol>
+      <symbol id="icon-close" viewBox="0 0 24 24"><path d="M7 7L17 17M7 17L17 7"/></symbol>
+      <symbol id="icon-download" viewBox="0 0 24 24"><path d="M12 2V17M6 11L12 17L18 11M3 22H21"/></symbol>
+      <symbol id="icon-volume" viewBox="0 0 24 24"><path d="M11 4L6 8H3V16H6L11 20ZM15 8A6 6 0 0 1 15 16M18 5A10 10 0 0 1 18 19"/></symbol>
+      <symbol id="icon-volume-off" viewBox="0 0 24 24"><path d="M11 4L6 8H3V16H6L11 20ZM16 9L22 15M16 15L22 9"/></symbol>
+      <symbol id="icon-youtube" viewBox="0 0 24 24">
+        <rect x="2" y="5" width="20" height="14" rx="4" fill="currentColor" stroke="none"/>
+        <path class="youtube-play" d="M10 8.5L16 12L10 15.5Z" stroke="none"/>
+      </symbol>
+      <symbol id="icon-instagram" viewBox="0 0 24 24">
+        <rect x="2" y="2" width="20" height="20" rx="6"/><circle cx="12" cy="12" r="4.5"/><circle cx="18" cy="6" r="1" fill="currentColor" stroke="none"/>
+      </symbol>
+      <symbol id="icon-check" viewBox="0 0 24 24"><path d="M5 12L10 17L20 7"/></symbol>
+      <symbol id="icon-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11V17M12 7V7.2"/></symbol>
+      <symbol id="icon-quality" viewBox="0 0 24 24">
+        <rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 9V15M10 9V15M6 12H10M14 9V15H16A3 3 0 0 0 16 9Z" stroke-width="1.5"/>
+      </symbol>
+      <symbol id="icon-folder" viewBox="0 0 24 24"><path d="M3 6A2 2 0 0 1 5 4H9L11 6H19A2 2 0 0 1 21 8V19A2 2 0 0 1 19 21H5A2 2 0 0 1 3 19ZM3 10H21"/></symbol>
+      <symbol id="icon-layers" viewBox="0 0 24 24"><path d="M2 7L12 2L22 7L12 12ZM2 12L12 17L22 12M2 17L12 22L22 17"/></symbol>
+      <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="M9 5L16 12L9 19"/></symbol>
+      <symbol id="icon-help" viewBox="0 0 24 24"><path d="M5 3H19A2 2 0 0 1 21 5V15A2 2 0 0 1 19 17H10L5 21V17A2 2 0 0 1 3 15V5A2 2 0 0 1 5 3Z"/></symbol>
+      <g id="wave-lines">
+        <path d="M-40 226C36 158 115 174 173 116S216-3 340-10"/>
+        <path d="M-40 224C34 159 112 168 170 111S213-4 334-10"/>
+        <path d="M-40 222C33 159 109 162 166 105S210-5 327-10"/>
+        <path d="M-40 220C31 160 106 156 163 100S208-6 321-10"/>
+        <path d="M-40 218C30 160 103 150 159 94S205-7 314-10"/>
+        <path d="M-40 216C28 161 100 144 156 89S202-8 308-10"/>
+        <path d="M-40 214C26 162 97 138 153 83S199-9 301-10"/>
+        <path d="M-40 212C25 162 94 132 149 78S196-10 295-10"/>
+        <path d="M-40 210C23 163 91 126 146 72S194-11 288-10"/>
+        <path d="M-40 208C22 163 88 120 142 67S191-12 282-10"/>
+        <path d="M-40 206C20 164 85 114 139 61S188-13 275-10"/>
+        <path d="M-40 204C18 165 82 108 136 56S185-14 269-10"/>
+        <path d="M-40 202C17 165 79 102 132 50S182-15 262-10"/>
+        <path d="M-40 200C15 166 76 96 129 45S180-16 256-10"/>
+        <path d="M-40 198C14 166 73 90 125 39S177-17 249-10"/>
+        <path d="M-40 196C12 167 70 84 122 34S174-18 243-10"/>
+        <path d="M-40 194C10 168 67 78 119 28S171-19 236-10"/>
+        <path d="M-40 192C9 168 64 72 115 23S168-20 230-10"/>
+        <path d="M-40 190C7 169 61 66 112 17S166-21 223-10"/>
+        <path d="M-40 188C6 169 58 60 108 12S163-22 217-10"/>
+        <path d="M-40 186C4 170 55 54 105 6S160-23 210-10"/>
+        <path d="M-40 184C2 171 52 48 102 1S157-24 204-10"/>
+        <path d="M-40 182C1 171 49 42 98-5S154-25 197-10"/>
+        <path d="M-40 180C-1 172 46 36 95-10S152-26 191-10"/>
+      </g>
+    </defs>
+  </svg>
+  <svg class="wave wave-top" viewBox="0 0 360 220" aria-hidden="true" focusable="false"><use href="#wave-lines"/></svg>
+  <svg class="wave wave-bottom" viewBox="0 0 360 220" aria-hidden="true" focusable="false"><use href="#wave-lines"/></svg>
+
+  <header class="site-header">
+    <h1 class="brand"><svg class="icon brand-mark" aria-hidden="true"><use href="#icon-logo"/></svg><span>FrameDrop</span></h1>
+    <nav class="toolbar" aria-label="Appearance and settings">
+      <button id="theme-button" class="icon-button" type="button" aria-label="Theme" aria-haspopup="menu" aria-expanded="false" aria-controls="theme-menu">
+        <svg class="icon" aria-hidden="true"><use id="theme-icon" href="#icon-system"/></svg>
+      </button>
+      <button id="settings-button" class="icon-button" type="button" aria-label="Settings" aria-expanded="false" aria-controls="settings-panel">
+        <svg class="icon" aria-hidden="true"><use href="#icon-settings"/></svg>
+      </button>
+    </nav>
+  </header>
+  <p id="preferences-notice" class="preferences-notice" role="status" hidden></p>
+
+  <section id="theme-menu" class="popover theme-menu" aria-labelledby="theme-title" hidden>
+    <h2 id="theme-title">Theme</h2>
+    <div role="menu" aria-labelledby="theme-title">
+      <button type="button" role="menuitemradio" data-theme-choice="light" aria-checked="false" tabindex="-1">
+        <svg class="icon" aria-hidden="true"><use href="#icon-sun"/></svg><span>Light</span><span class="choice-dot" aria-hidden="true"></span>
+      </button>
+      <button type="button" role="menuitemradio" data-theme-choice="dark" aria-checked="false" tabindex="-1">
+        <svg class="icon" aria-hidden="true"><use href="#icon-moon"/></svg><span>Dark</span><span class="choice-dot" aria-hidden="true"></span>
+      </button>
+      <button type="button" role="menuitemradio" data-theme-choice="system" aria-checked="true" tabindex="0">
+        <svg class="icon" aria-hidden="true"><use href="#icon-system"/></svg><span>System</span><span class="choice-dot" aria-hidden="true"></span>
+      </button>
+    </div>
+  </section>
+
+  <aside id="settings-panel" class="popover settings-panel" aria-labelledby="settings-title" hidden>
+    <h2 id="settings-title">Settings</h2>
+    <div class="setting-row quality-setting">
+      <svg class="icon" aria-hidden="true"><use href="#icon-quality"/></svg>
+      <div>
+        <label for="quality">Download Quality</label>
+        <select id="quality" aria-describedby="quality-help" disabled>
+          <option value="best">Best Available (Auto)</option>
+          <option value="1080" disabled>1080p</option>
+          <option value="720" disabled>720p</option>
+          <option value="480" disabled>480p</option>
+          <option value="360" disabled>360p</option>
+        </select>
+        <p id="quality-help" class="setting-help">Automatic only. This server does not support resolution limits.</p>
+      </div>
+    </div>
+    <button id="choose-folder" type="button" class="setting-action">
+      <svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg>
+      <span>Default Save Location<small id="folder-name">Browser downloads</small></span>
+      <svg class="icon chevron" aria-hidden="true"><use href="#icon-chevron"/></svg>
+    </button>
+    <button id="reset-folder" class="text-button" type="button" hidden>Use browser downloads</button>
+    <p id="location-status" class="setting-help location-status" role="status"></p>
+    <label class="setting-row switch-row" for="system-downloader">
+      <svg class="icon" aria-hidden="true"><use href="#icon-download"/></svg>
+      <span>Use System Downloader<small id="downloader-help">Start browser downloads automatically.</small></span>
+      <input id="system-downloader" type="checkbox" class="switch" role="switch" aria-describedby="downloader-help" checked>
+    </label>
+    <label class="setting-row switch-row" for="combine-carousel">
+      <svg class="icon" aria-hidden="true"><use href="#icon-layers"/></svg>
+      <span>Combine Instagram Carousel<small id="carousel-help">ZIP only. Individual files are not supported by this server.</small></span>
+      <input id="combine-carousel" type="checkbox" class="switch" role="switch" aria-describedby="carousel-help" checked disabled>
+    </label>
+    <div class="settings-information">
+      <details id="about">
+        <summary><svg class="icon" aria-hidden="true"><use href="#icon-info"/></svg><span>About</span><svg class="icon chevron" aria-hidden="true"><use href="#icon-chevron"/></svg></summary>
+        <div class="details-content">
+          <p><strong>FrameDrop</strong> <span id="app-version"></span></p>
+          <p>A local downloader for YouTube videos and public Instagram photos, Reels, and carousel posts.</p>
+          <p>Only save media you own or have permission to download.</p>
+        </div>
+      </details>
+      <details id="help">
+        <summary><svg class="icon" aria-hidden="true"><use href="#icon-help"/></svg><span>Help &amp; Feedback</span><svg class="icon chevron" aria-hidden="true"><use href="#icon-chevron"/></svg></summary>
+        <div class="details-content">
+          <p>Paste a supported link, check the preview, then select Download. Clear removes the current link.</p>
+          <p>Supported links include:</p>
+          <ul>
+            <li>youtube.com/watch?v=VIDEO_ID</li>
+            <li>youtu.be/VIDEO_ID</li>
+            <li>youtube.com/shorts/VIDEO_ID</li>
+            <li>instagram.com/p/POST_ID/</li>
+            <li>instagram.com/reel/POST_ID/</li>
+          </ul>
+          <p>Private posts, Stories, and Instagram profiles are not supported. Rate limits or sign-in requirements can block public media. A preview failure does not always prevent downloading.</p>
+          <p>If clipboard access is denied, paste manually. If folder selection is unavailable, change the save location in your browser's download settings.</p>
+          <p>Missing downloader tools: see the project README. Keep the error message when reporting an issue.</p>
+        </div>
+      </details>
+    </div>
+    <p class="setting-help settings-footnote">Changes apply to your next download.</p>
+  </aside>
+
+  <main class="workspace">
+    <section class="download-card" aria-labelledby="download-description">
+      <h2 id="download-description">Download YouTube videos and Instagram posts in the best quality.</h2>
+      <form id="download-form">
+        <label class="sr-only" for="url">Video or post link</label>
+        <div class="link-row">
+          <svg class="icon link-icon" aria-hidden="true"><use href="#icon-link"/></svg>
+          <input id="url" type="url" placeholder="https://..." autocomplete="url" spellcheck="false" aria-describedby="url-hint" required>
+          <button type="button" id="clear" class="clear-button" aria-label="Clear link" disabled><svg class="icon" aria-hidden="true"><use href="#icon-close"/></svg></button>
+          <span class="input-divider" aria-hidden="true"></span>
+          <button type="button" id="paste"><svg class="icon" aria-hidden="true"><use href="#icon-paste"/></svg><span>Paste</span></button>
+        </div>
+        <p id="url-hint" class="input-hint" hidden>Enter a YouTube video or public Instagram post or Reel link.</p>
+        <fieldset id="video-options" class="video-options">
+          <legend class="sr-only">Video export</legend>
+          <label>Aspect ratio
+            <select id="aspect-ratio">
+              <option value="">Original</option>
+              <option value="16:9">16:9 · Landscape</option>
+              <option value="9:16">9:16 · Portrait</option>
+              <option value="1:1">1:1 · Square</option>
+              <option value="4:5">4:5 · Portrait</option>
+              <option value="custom">Custom ratio</option>
+            </select>
+          </label>
+          <label>Duration
+            <select id="duration-mode">
+              <option value="full">Full video</option>
+              <option value="clip">Time range</option>
+            </select>
+          </label>
+          <label id="custom-ratio-row" class="wide-option" hidden>Width : height
+            <input id="custom-ratio" type="text" placeholder="4:3" maxlength="9" aria-describedby="export-hint">
+          </label>
+          <div id="clip-fields" class="clip-fields wide-option" hidden>
+            <label>Start <input id="clip-start" type="text" value="0:00" placeholder="0:00" aria-describedby="clip-help export-hint"></label>
+            <label>End <input id="clip-end" type="text" placeholder="0:30" aria-describedby="clip-help export-hint"></label>
+            <p id="clip-help" class="wide-option">Use times from the original video, not the preview. Enter seconds or h:mm:ss.</p>
+          </div>
+          <label id="framing-row" class="wide-option" hidden>Framing
+            <select id="framing-mode">
+              <option value="">Auto-follow</option>
+              <option value="center">Center · no movement</option>
+              <option value="keyframes">Timed moves · video editor</option>
+              <option value="timed">Timed moves · enter times</option>
+            </select>
+          </label>
+          <section id="visual-editor" class="wide-option" aria-label="Video framing editor" hidden>
+            <div class="editor-heading"><strong>Focus keyframes</strong>
+              <button id="editor-open" type="button">Open video editor</button>
+              <button id="editor-close" type="button" hidden>Cancel loading</button>
+            </div>
+            <p id="editor-status" class="history-note" role="status">Prepare the original footage once to edit and export.</p>
+            <div id="editor-progress" class="history-note" hidden>
+              <progress id="editor-meter" max="100" aria-label="Current editor preparation step" hidden></progress>
+              <span id="editor-estimate"></span>
+            </div>
+            <div id="editor-workspace" hidden>
+              <div id="editor-stage">
+                <video id="editor-video" playsinline preload="auto" aria-label="Source footage for framing"></video>
+                <svg id="editor-overlay" preserveAspectRatio="none" aria-hidden="true">
+                  <path id="editor-shade" fill-rule="evenodd"></path>
+                  <rect id="editor-frame" vector-effect="non-scaling-stroke"></rect>
+                </svg>
+              </div>
+              <div class="editor-heading">
+                <div role="group" aria-label="Editor playback">
+                  <button id="editor-play" type="button" aria-controls="editor-video">Play</button>
+                  <button id="editor-sound" type="button" aria-controls="editor-video">Mute</button>
+                </div>
+                <span id="editor-clock"></span>
+              </div>
+              <label class="sr-only" for="editor-time">Source timeline</label>
+              <input id="editor-time" type="range" min="0" max="1" step="0.001" value="0" aria-describedby="editor-timeline-help">
+              <span id="editor-timeline-help" class="sr-only">Left and right arrows seek by a tenth of a second. Hold Shift to seek by a second.</span>
+              <div id="editor-markers" aria-label="Keyframe markers"></div>
+              <div class="clip-fields">
+                <label>Go to source time <input id="editor-jump" type="text" placeholder="0:05" aria-describedby="editor-help"></label>
+                <label>Focus position <span id="editor-focus-value" aria-hidden="true"></span>
+                  <input id="editor-focus" type="range" min="0" max="100" step="1" value="50">
+                </label>
+              </div>
+              <div class="editor-actions">
+                <button id="editor-add" type="button">Add keyframe</button>
+                <button id="editor-remove" type="button">Delete keyframe</button>
+                <span id="editor-count"></span>
+              </div>
+              <p id="editor-help" class="history-note">Scrub, then drag the frame over your subject. Dragging saves a keyframe. Use Add keyframe to hold a position before a pan. Changing the link, clip or ratio starts a new edit.</p>
+            </div>
+          </section>
+          <div id="timed-editor" class="wide-option" hidden>
+            <p id="pan-help" class="history-note">Use times from the original video. The frame holds between moves. Position runs from left (0%) to right (100%), or top to bottom when cropping the height.</p>
+            <label>Starting position <span id="pan-start-value" aria-hidden="true">50% · Center</span>
+              <input id="pan-start" type="range" min="0" max="100" step="1" value="50" aria-describedby="pan-help">
+            </label>
+            <div id="pan-moves"></div>
+            <button type="button" id="add-move">Add move</button>
+            <template id="move-template">
+              <fieldset class="pan-move">
+                <legend>Move</legend>
+                <div class="clip-fields">
+                  <label>Start move <input class="move-start" type="text" placeholder="0:05" aria-describedby="pan-help export-hint"></label>
+                  <label>Finish move <input class="move-end" type="text" placeholder="0:07" aria-describedby="pan-help export-hint"></label>
+                  <label class="wide-option">End position <span class="move-value" aria-hidden="true"></span>
+                    <input class="move-position" type="range" min="0" max="100" step="1" value="0" aria-describedby="pan-help">
+                  </label>
+                </div>
+                <button class="remove-move" type="button">Remove</button>
+              </fieldset>
+            </template>
+          </div>
+        </fieldset>
+        <p id="export-hint" class="input-hint" role="status"></p>
+        <button type="submit" id="submit" disabled>
+          <svg class="icon download-icon" aria-hidden="true"><use href="#icon-download"/></svg>
+          <span class="spinner" aria-hidden="true"></span><span id="submit-label">Download</span>
+        </button>
+      </form>
+      <div id="download-loading" class="download-loading" aria-hidden="true" hidden>
+        <span class="loading-mark"><i></i><i></i><i></i></span>
+        <div class="transfer-copy">
+          <strong>Download in progress</strong>
+          <span>Keep this tab open.</span>
+        </div>
+      </div>
+      <div id="status" class="status" role="status" aria-live="polite"></div>
+      <section id="download-history" aria-labelledby="history-title">
+        <div class="history-heading">
+          <h2 id="history-title">Downloads</h2>
+          <button id="refresh-history" type="button">Refresh</button>
+        </div>
+        <p class="history-note">Recent downloads stay here for up to an hour while the server is running.</p>
+        <p id="history-notice" class="history-note" role="status"></p>
+        <p id="history-empty" class="history-note">No downloads yet.</p>
+        <ul id="history-list"></ul>
+      </section>
+      <section id="preview" aria-labelledby="preview-title" hidden>
+        <div class="preview-heading">
+          <h2 id="preview-title">Preview</h2>
+          <button id="preview-motion" type="button" aria-controls="preview-media" hidden>Play preview</button>
+        </div>
+        <p id="preview-status" role="status"></p>
+        <div class="preview-stage">
+          <div id="preview-loading" class="preview-loading" aria-hidden="true" hidden>
+            <span class="loading-mark"><i></i><i></i><i></i></span>
+            <span>Loading preview</span>
+          </div>
+          <div class="preview-player">
+            <div id="preview-media" hidden></div>
+            <button id="preview-sound" type="button" aria-label="Unmute preview" title="Unmute preview" aria-pressed="false" hidden>
+              <svg class="icon" aria-hidden="true"><use id="preview-sound-icon" href="#icon-volume-off"/></svg>
+            </button>
+          </div>
+        </div>
+        <div id="youtube-embed" class="youtube-embed" hidden></div>
+        <button id="retry-preview" type="button" hidden>Retry preview</button>
+      </section>
+      <div class="platforms" aria-label="Supported platforms">
+        <span class="platform"><svg class="icon" aria-hidden="true"><use href="#icon-youtube"/></svg>YouTube<svg class="icon platform-check" aria-hidden="true"><use href="#icon-check"/></svg></span>
+        <span class="platform"><svg class="icon" aria-hidden="true"><use href="#icon-instagram"/></svg>Instagram<svg class="icon platform-check" aria-hidden="true"><use href="#icon-check"/></svg></span>
+      </div>
+      <footer><svg class="icon" aria-hidden="true"><use href="#icon-info"/></svg><p>Instagram carousels download as a ZIP. Only save media you own or have permission to download.</p></footer>
+    </section>
+  </main>
+</body>
+</html>
