@@ -398,6 +398,7 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
     if (req.method === 'GET' && pathname === '/') {
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
         'Content-Security-Policy': "default-src 'self'; style-src 'self'; script-src 'self'; media-src 'self' blob:; img-src 'self' blob:; frame-src 'self' https://www.youtube-nocookie.com; base-uri 'none'; frame-ancestors 'none'",
         'X-Content-Type-Options': 'nosniff'
       });
