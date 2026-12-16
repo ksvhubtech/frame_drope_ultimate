@@ -511,13 +511,14 @@ function renderDownloadHistory(jobs) {
     entry.source.title = job.url;
     if (isSupportedMediaUrl(job.url)) entry.source.href = job.url;
     else entry.source.removeAttribute('href');
-    entry.cancel.hidden = !['downloading', 'cancelling'].includes(job.status);
+    entry.cancel.hidden = !['queued', 'downloading', 'cancelling'].includes(job.status);
     entry.cancel.disabled = job.status === 'cancelling';
     entry.cancel.textContent = job.status === 'cancelling' ? 'Cancelling…' : 'Cancel';
     entry.cancel.setAttribute('aria-label', `Cancel ${job.title || 'download'}`);
     entry.file.hidden = job.status !== 'ready';
     const time = new Date(job.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const state = job.status === 'downloading' ? `${job.progress || 'Preparing download…'} · ${estimatedTime(job.etaSeconds)}`
+    const state = job.status === 'queued' ? 'Waiting for an available worker…'
+      : job.status === 'downloading' ? `${job.progress || 'Preparing download…'} · ${estimatedTime(job.etaSeconds)}`
       : job.status === 'ready' ? 'Ready to save'
       : job.status === 'cancelled' ? 'Cancelled'
       : job.status === 'cancelling' ? 'Cancelling download…'
@@ -546,7 +547,7 @@ async function loadDownloadHistory() {
     serverSupportsFraming = result.manualFraming === true;
     serverSupportsEditor = result.keyframeEditor === true;
     renderDownloadHistory(result.jobs);
-    serverDownloading = result.jobs.some(job => ['downloading', 'cancelling'].includes(job.status));
+    serverDownloading = result.jobs.some(job => ['queued', 'downloading', 'cancelling'].includes(job.status));
     updateInputState();
   } catch (error) {
     if (request !== historyRequest) return;
