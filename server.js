@@ -251,15 +251,38 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
   }
 
   const server = http.createServer(async (req, res) => {
-    const port = server.address().port;
-    const host = req.headers.host;
-    const allowedHosts = new Set([
-      `127.0.0.1:${port}`,
-      `localhost:${port}`,
-      process.env.RAILWAY_PUBLIC_DOMAIN
-    ].filter(Boolean));
+    let pathname;
+    try {
+      pathname = new URL(req.url, 'http://localhost').pathname;
+    } catch {
+      return json(res, 400, { error: 'Invalid request URL.' });
+    }
 
-    if (!host || !allowedHosts.has(host)) {
+    // Railway's health probe is intentionally independent of the public Host header.
+    if (req.method === 'GET' && pathname === '/health') {
+      return json(res, 200, { status: 'ok' });
+    }
+
+    const host = req.headers.host;
+    let hostUrl;
+    try {
+      if (!host) throw new Error('Missing Host header.');
+      hostUrl = new URL(`http://${host}`);
+    } catch {
+      return json(res, 400, { error: 'Invalid host.' });
+    }
+
+    const allowedHostnames = new Set([
+      'localhost',
+      '127.0.0.1',
+      process.env.RAILWAY_PUBLIC_DOMAIN,
+      process.env.RAILWAY_PRIVATE_DOMAIN
+    ].filter(Boolean).map(value => {
+      try { return new URL(`http://${value}`).hostname.toLowerCase(); }
+      catch { return String(value).toLowerCase(); }
+    }));
+
+    if (!allowedHostnames.has(hostUrl.hostname.toLowerCase())) {
       return json(res, 403, { error: 'Invalid host.' });
     }
 
@@ -269,20 +292,13 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
         const originUrl = new URL(origin);
         if (
           !['http:', 'https:'].includes(originUrl.protocol) ||
-          originUrl.host !== host
+          originUrl.hostname.toLowerCase() !== hostUrl.hostname.toLowerCase()
         ) {
           return json(res, 403, { error: 'Invalid origin.' });
         }
       } catch {
         return json(res, 403, { error: 'Invalid origin.' });
       }
-    }
-
-    let pathname;
-    try {
-      pathname = new URL(req.url, `https://${host}`).pathname;
-    } catch {
-      return json(res, 400, { error: 'Invalid request URL.' });
     }
 
     if (req.method === 'GET' && pathname === '/') {
