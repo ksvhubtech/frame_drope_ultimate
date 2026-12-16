@@ -435,7 +435,7 @@ async function exportVideo(file, { aspectRatio, clip, framing: camera }, progres
   progress('Exporting MP4…');
   let percent = -1;
   await ffmpeg(['-v', 'error', ...inputArgs, '-map', '0:V:0', '-map', '0:a:0?', '-map_chapters', '-1',
-    '-vf', filters.join(','), '-fps_mode', 'vfr', '-c:v', 'libx264', '-threads', '2', '-preset', 'faster', '-crf', '18',
+    '-vf', filters.join(','), '-fps_mode', 'vfr', '-c:v', 'libx264', '-threads', '2', '-preset', 'veryfast', '-crf', '18',
     '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart',
     '-abort_on', 'empty_output_stream', '-progress', 'pipe:1', output], dir, signal, encodingProgress(length, next => {
     if (next > percent) { percent = next; progress(`Exporting MP4: ${next}%`); }
