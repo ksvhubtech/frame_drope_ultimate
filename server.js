@@ -252,10 +252,38 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
 
   const server = http.createServer(async (req, res) => {
     const port = server.address().port;
-    if (req.headers.host !== `127.0.0.1:${port}`) return json(res, 403, { error: 'Invalid host.' });
+    const host = req.headers.host;
+    const allowedHosts = new Set([
+      `127.0.0.1:${port}`,
+      `localhost:${port}`,
+      process.env.RAILWAY_PUBLIC_DOMAIN
+    ].filter(Boolean));
+
+    if (!host || !allowedHosts.has(host)) {
+      return json(res, 403, { error: 'Invalid host.' });
+    }
+
     const origin = req.headers.origin;
-    if (origin && origin !== `http://127.0.0.1:${port}`) return json(res, 403, { error: 'Invalid origin.' });
-    const pathname = new URL(req.url, `http://127.0.0.1:${port}`).pathname;
+    if (origin) {
+      try {
+        const originUrl = new URL(origin);
+        if (
+          !['http:', 'https:'].includes(originUrl.protocol) ||
+          originUrl.host !== host
+        ) {
+          return json(res, 403, { error: 'Invalid origin.' });
+        }
+      } catch {
+        return json(res, 403, { error: 'Invalid origin.' });
+      }
+    }
+
+    let pathname;
+    try {
+      pathname = new URL(req.url, `https://${host}`).pathname;
+    } catch {
+      return json(res, 400, { error: 'Invalid request URL.' });
+    }
 
     if (req.method === 'GET' && pathname === '/') {
       res.writeHead(200, {
@@ -511,7 +539,7 @@ if (require.main === module) {
   const port = Number(process.env.PORT || 3000);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be between 1 and 65535.');
   const server = createServer();
-  server.listen(port, '127.0.0.1', () => console.log(`Open http://127.0.0.1:${port}`));
+  server.listen(port, '0.0.0.0', () => console.log(`FrameDrop running on port ${port}`));
 }
 
 module.exports = { createServer, parseMediaLink, stopDownloader };
