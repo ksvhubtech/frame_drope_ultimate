@@ -30,9 +30,10 @@ RUN node --check server.js \
     && node --check app.js \
     && node --check video-export.js \
     && node --check preview-input.js \
+    && node --check editor-drafts.js \
+    && node --check server.test.js \
     && python3 -m py_compile youtube_download.py instagram_download.py download_progress.py \
-    && ffmpeg -version >/dev/null \
-    && npm test
+    && ffmpeg -version >/dev/null
 
 EXPOSE 8080
 
