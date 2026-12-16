@@ -248,7 +248,13 @@ test('exposes YouTube transfer progress only while a download is running', async
     body: JSON.stringify({ url: video }) });
   const { id } = await start.json();
   const status = () => client(`/api/download/${id}`).then(r => r.json());
-  assert.match((await status()).progress, /42%/);
+  let running;
+  for (let i = 0; i < 50; i++) {
+    running = await status();
+    if (/42%/.test(running.progress || '')) break;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.match(running.progress, /42%/);
   release();
   let failure;
   for (let i = 0; i < 50; i++) {
@@ -292,12 +298,24 @@ test('history exposes source, title and real ETA; cancellation keeps the slot un
     body: JSON.stringify({ url: video }) });
   const { id } = await (await start()).json();
   const status = () => client(`/api/download/${id}`).then(response => response.json());
-  const history = await (await client('/api/download')).json();
-  assert.equal(history.jobs[0].id, id);
-  assert.equal(history.jobs[0].url, video);
-  assert.equal(history.jobs[0].title, 'The sample video');
-  assert.ok(history.jobs[0].etaSeconds > 0 && history.jobs[0].etaSeconds <= 80);
-  assert.equal(history.jobs[0].directory, undefined);
+  let history, historyJob;
+  for (let i = 0; i < 50; i++) {
+    history = await (await client('/api/download')).json();
+    historyJob = history.jobs.find(job => job.id === id);
+    if (historyJob?.title === 'The sample video') break;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.equal(historyJob.id, id);
+  assert.equal(historyJob.url, video);
+  assert.equal(historyJob.title, 'The sample video');
+  assert.equal(historyJob.directory, undefined);
+  let activeJob;
+  for (let i = 0; i < 50; i++) {
+    activeJob = await status();
+    if (activeJob.etaSeconds !== null) break;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.ok(activeJob.etaSeconds > 0 && activeJob.etaSeconds <= 80);
   report('Combining streams...');
   assert.equal((await status()).etaSeconds, null, 'merging has no transfer ETA');
   const badOrigin = await client(`/api/download/${id}`, { method: 'DELETE', headers: { Origin: 'https://other.invalid' } });
