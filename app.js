@@ -517,7 +517,7 @@ function renderDownloadHistory(jobs) {
     entry.cancel.setAttribute('aria-label', `Cancel ${job.title || 'download'}`);
     entry.file.hidden = job.status !== 'ready';
     const time = new Date(job.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const state = job.status === 'queued' ? 'Waiting for an available worker…'
+    const state = job.status === 'queued' ? 'Starting download…'
       : job.status === 'downloading' ? `${job.progress || 'Preparing download…'} · ${estimatedTime(job.etaSeconds)}`
       : job.status === 'ready' ? 'Ready to save'
       : job.status === 'cancelled' ? 'Cancelled'
