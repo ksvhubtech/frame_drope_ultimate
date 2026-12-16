@@ -22,7 +22,6 @@ const MAX_BODY = 8192;
 const RETENTION_MS = 60 * 60 * 1000;
 const SESSION_COOKIE = 'fd_session';
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
-const MAX_CONCURRENT_TASKS = Math.max(1, Number.parseInt(process.env.MAX_CONCURRENT_TASKS || '2', 10) || 2);
 const YOUTUBE_HOSTS = new Set([
   'youtube.com', 'www.youtube.com', 'm.youtube.com',
   'music.youtube.com', 'youtu.be', 'www.youtu.be'
@@ -217,47 +216,6 @@ function updateTransfer(state, update) {
 function createServer({ check = checkTools, download = downloadMedia, preview = previewMedia, cover = previewCover } = {}) {
   const sessions = new Map();
   const engines = new Map();
-  const taskQueue = [];
-  let activeTasks = 0;
-  let activeCovers = 0;
-
-  function releaseFactory() {
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      activeTasks--;
-      while (activeTasks < MAX_CONCURRENT_TASKS && taskQueue.length) {
-        const waiting = taskQueue.shift();
-        waiting.signal.removeEventListener('abort', waiting.onAbort);
-        if (waiting.signal.aborted) {
-          waiting.reject(waiting.signal.reason || new Error('Task cancelled.'));
-          continue;
-        }
-        activeTasks++;
-        waiting.resolve(releaseFactory());
-      }
-    };
-  }
-
-  function acquireTask(signal) {
-    if (signal.aborted) return Promise.reject(signal.reason || new Error('Task cancelled.'));
-    if (activeTasks < MAX_CONCURRENT_TASKS) {
-      activeTasks++;
-      return Promise.resolve(releaseFactory());
-    }
-    return new Promise((resolve, reject) => {
-      const waiting = { signal, resolve, reject, onAbort: null };
-      waiting.onAbort = () => {
-        const index = taskQueue.indexOf(waiting);
-        if (index !== -1) taskQueue.splice(index, 1);
-        reject(signal.reason || new Error('Task cancelled.'));
-      };
-      signal.addEventListener('abort', waiting.onAbort, { once: true });
-      taskQueue.push(waiting);
-    });
-  }
-
   function createSession(id) {
     const session = {
       id,
@@ -439,8 +397,6 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
       const media = parseMediaLink(value?.url);
       if (!media) return json(res, 400, { error: 'Enter a YouTube video link or a public Instagram post or Reel link.' });
       if (pathname === '/api/preview/cover') {
-        if (activeCovers >= 4) return json(res, 429, { error: 'Too many preview covers are loading.' });
-        activeCovers++;
         const controller = new AbortController();
         res.once('close', () => controller.abort());
         try {
@@ -450,7 +406,7 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
           res.writeHead(200, { 'Content-Type': image.type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }).end(image.data);
         } catch (error) {
           if (!res.destroyed) json(res, 502, { error: error.message });
-        } finally { activeCovers--; }
+        }
         return;
       }
       if (pathname === '/api/preview') {
@@ -468,11 +424,8 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
         session.activePreviews++;
         const controller = new AbortController();
         res.once('close', () => controller.abort());
-        let releaseTask;
         try {
           const engine = await engineFor(media.platform);
-          controller.signal.throwIfAborted();
-          releaseTask = await acquireTask(controller.signal);
           controller.signal.throwIfAborted();
           const result = await preview(media, engine, python, controller.signal, (chunk, carousel, audio, duration) => {
             if (res.destroyed) return;
@@ -492,7 +445,6 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
             else json(res, 502, { error: error.message });
           }
         } finally {
-          releaseTask?.();
           session.activePreviews--;
         }
         return;
@@ -512,13 +464,10 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
         const report = (stage, percent = null, etaSeconds = null) => {
           if (streaming && !res.destroyed) res.write(`${JSON.stringify({ stage, percent, etaSeconds })}\n`);
         };
-        let directory, result, releaseTask;
+        let directory, result;
         try {
           if (streaming) res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
           const engine = await engineFor(media.platform);
-          controller.signal.throwIfAborted();
-          report('queued');
-          releaseTask = await acquireTask(controller.signal);
           controller.signal.throwIfAborted();
           report('source');
           directory = await fsp.mkdtemp(path.join(os.tmpdir(), 'framedrop-editor-'));
@@ -538,7 +487,6 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
         } catch (error) {
           result = { error: `Could not prepare the editor: ${error.message}` };
         } finally {
-          releaseTask?.();
           if (directory) await cleanEditor(directory);
           session.busy = false;
         }
@@ -569,20 +517,17 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
       try { directory = await fsp.mkdtemp(path.join(os.tmpdir(), 'video-download-')); }
       catch (error) { session.busy = false; await lease?.release(); return json(res, 500, { error: `Could not prepare download: ${error.message}` }); }
       const id = randomUUID();
-      const job = { status: 'queued', directory, url: media.url, platform: media.platform,
+      const job = { status: 'downloading', directory, url: media.url, platform: media.platform,
         edits: Object.keys(edits).length ? edits : undefined,
         title: media.platform === 'youtube' ? `YouTube · ${youtubeId(new URL(media.url))}` : `Instagram · ${new URL(media.url).pathname.split('/').at(-2)}`,
         createdAt: new Date().toISOString(), controller: new AbortController(),
-        progress: 'Waiting for an available worker…' };
+        progress: media.platform === 'youtube' ? 'Finding the best available YouTube streams…' : 'Preparing Instagram download…' };
       session.jobs.set(id, job);
       json(res, 202, { id });
-      let terminalStatus, releaseTask;
+      let terminalStatus;
       try {
         const signal = job.controller.signal;
-        releaseTask = await acquireTask(signal);
         signal.throwIfAborted();
-        job.status = 'downloading';
-        job.progress = media.platform === 'youtube' ? 'Finding the best available YouTube streams…' : 'Preparing Instagram download…';
         const onProgress = update => updateTransfer(job, update);
         const source = lease?.draft.file || await download(media, directory, onProgress, engines.get(media.platform), signal);
         signal.throwIfAborted();
@@ -601,7 +546,6 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
           ? 'YouTube stopped sending data. Check your connection and try the download again in a few minutes.'
           : error.message || 'Download failed.';
       } finally {
-        releaseTask?.();
         await lease?.release();
         if (terminalStatus !== 'ready') {
           try { await fsp.rm(directory, { recursive: true, force: true, maxRetries: 3 }); }
