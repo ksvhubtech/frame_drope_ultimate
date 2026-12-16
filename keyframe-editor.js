@@ -46,7 +46,12 @@ function createKeyframeEditor(changed, clockLabel, sourceTime, estimatedTime) {
     progress.hidden = true;
   }
   function showProgress({ stage, percent, etaSeconds }) {
-    const label = { source: '1 of 2 · Fetching source', inspect: '2 of 2 · Checking footage', encode: '2 of 2 · Preparing edit copy' }[stage];
+    const label = {
+      queued: 'Waiting for an available processing slot',
+      source: '1 of 2 · Fetching source',
+      inspect: '2 of 2 · Checking footage',
+      encode: '2 of 2 · Preparing edit copy'
+    }[stage];
     if (!label) throw new Error('Unrecognized editor preparation stage.');
     if (status.textContent !== label) status.textContent = label;
     progress.hidden = false;
