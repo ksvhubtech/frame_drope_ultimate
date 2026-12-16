@@ -1,0 +1,11 @@
+.git
+.github
+.tools
+.tsupgrader
+__pycache__
+**/__pycache__
+*.py[cod]
+.env
+.env.*
+node_modules
+npm-debug.log*
