@@ -26,6 +26,11 @@ ENV PATH="/opt/venv/bin:${PATH}"
 
 COPY . .
 
+RUN node --check server.js \
+    && node --check video-export.js \
+    && python3 -m py_compile youtube_download.py instagram_download.py download_progress.py \
+    && ffmpeg -version >/dev/null
+
 EXPOSE 8080
 
 CMD ["npm", "start"]
