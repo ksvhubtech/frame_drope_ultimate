@@ -407,6 +407,7 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
     if (req.method === 'GET' && ['/style.css', '/app.js', '/keyframe-editor.js'].includes(pathname)) {
       res.writeHead(200, {
         'Content-Type': pathname.endsWith('.css') ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8',
+        'Cache-Control': 'no-cache',
         'X-Content-Type-Options': 'nosniff'
       });
       return fs.createReadStream(path.join(__dirname, pathname.slice(1))).pipe(res);
