@@ -71,26 +71,52 @@ function readEditOptions({ aspectRatio, clip, framing }) {
 function ffmpeg(args, cwd, signal, consume) {
   signal.throwIfAborted();
   return new Promise((resolve, reject) => {
-    const child = spawn('ffmpeg', ['-nostdin', '-hide_banner', '-nostats', ...args], {
+    // Keep FFmpeg within the small Railway container memory budget. The output encoder
+    // is also capped explicitly below so high-core hosts do not create a large thread pool.
+    const child = spawn('ffmpeg', [
+      '-nostdin', '-hide_banner', '-nostats',
+      '-threads', '2', '-filter_threads', '1', '-filter_complex_threads', '1',
+      ...args
+    ], {
       cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe']
     });
     let diagnostics = '';
+    let timedOut = false;
     const stop = () => child.kill('SIGKILL');
-    const timeout = setTimeout(stop, 60 * 60 * 1000);
+    const timeout = setTimeout(() => {
+      timedOut = true;
+      stop();
+    }, 60 * 60 * 1000);
     signal.addEventListener('abort', stop, { once: true });
     child.stdout.on('data', chunk => consume?.(chunk));
     child.stderr.on('data', chunk => { diagnostics = (diagnostics + chunk).slice(-32768); });
     let startError;
     child.on('error', error => { startError = error; });
-    child.once('close', (code, killed) => {
+    child.once('close', (code, signalName) => {
       clearTimeout(timeout);
       signal.removeEventListener('abort', stop);
       if (signal.aborted) return reject(signal.reason);
-      if (startError) return reject(new Error(`Could not run FFmpeg: ${startError.message}`));
-      if (killed) return reject(new Error('Video export was interrupted or exceeded one hour.'));
+      if (startError) return reject(new Error(\`Could not run FFmpeg: \${startError.message}\`));
+      if (timedOut) {
+        console.error('FFmpeg export exceeded the one-hour execution limit.', diagnostics.trim().slice(-4000));
+        return reject(new Error('Video export exceeded the one-hour execution limit.'));
+      }
+      if (signalName) {
+        const detail = diagnostics.trim().split(/[\\r\\n]+/).filter(Boolean).at(-1);
+        console.error('FFmpeg was terminated by a signal.', {
+          signal: signalName,
+          detail: detail || null,
+          stderr: diagnostics.trim().slice(-4000) || null
+        });
+        if (signalName === 'SIGKILL') {
+          return reject(new Error('FFmpeg was killed by the server (SIGKILL). The export may have exceeded the server memory limit. Try a shorter clip or a smaller source video.'));
+        }
+        return reject(new Error(\`FFmpeg was interrupted by \${signalName}.\${detail ? \` \${detail}\` : ''}\`));
+      }
       if (code !== 0) {
-        const detail = diagnostics.trim().split(/[\r\n]+/).filter(line => !line.startsWith('Conversion failed')).at(-1);
-        return reject(new Error(`Video export failed: ${detail || `FFmpeg exit ${code}`}`));
+        const detail = diagnostics.trim().split(/[\\r\\n]+/).filter(line => !line.startsWith('Conversion failed')).at(-1);
+        console.error('FFmpeg export failed.', { code, detail: detail || null, stderr: diagnostics.trim().slice(-4000) || null });
+        return reject(new Error(\`Video export failed: \${detail || \`FFmpeg exit \${code}\`}\`));
       }
       resolve(diagnostics);
     });
@@ -409,7 +435,7 @@ async function exportVideo(file, { aspectRatio, clip, framing: camera }, progres
   progress('Exporting MP4…');
   let percent = -1;
   await ffmpeg(['-v', 'error', ...inputArgs, '-map', '0:V:0', '-map', '0:a:0?', '-map_chapters', '-1',
-    '-vf', filters.join(','), '-fps_mode', 'vfr', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18',
+    '-vf', filters.join(','), '-fps_mode', 'vfr', '-c:v', 'libx264', '-threads', '2', '-preset', 'faster', '-crf', '18',
     '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart',
     '-abort_on', 'empty_output_stream', '-progress', 'pipe:1', output], dir, signal, encodingProgress(length, next => {
     if (next > percent) { percent = next; progress(`Exporting MP4: ${next}%`); }
