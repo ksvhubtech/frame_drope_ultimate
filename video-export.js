@@ -71,8 +71,7 @@ function readEditOptions({ aspectRatio, clip, framing }) {
 function ffmpeg(args, cwd, signal, consume) {
   signal.throwIfAborted();
   return new Promise((resolve, reject) => {
-    // Keep FFmpeg within the small Railway container memory budget. The output encoder
-    // is also capped explicitly below so high-core hosts do not create a large thread pool.
+    // Keep FFmpeg within the Railway container memory budget.
     const child = spawn('ffmpeg', [
       '-nostdin', '-hide_banner', '-nostats',
       '-threads', '2', '-filter_threads', '1', '-filter_complex_threads', '1',
@@ -96,13 +95,13 @@ function ffmpeg(args, cwd, signal, consume) {
       clearTimeout(timeout);
       signal.removeEventListener('abort', stop);
       if (signal.aborted) return reject(signal.reason);
-      if (startError) return reject(new Error(\`Could not run FFmpeg: \${startError.message}\`));
+      if (startError) return reject(new Error('Could not run FFmpeg: ' + startError.message));
       if (timedOut) {
         console.error('FFmpeg export exceeded the one-hour execution limit.', diagnostics.trim().slice(-4000));
         return reject(new Error('Video export exceeded the one-hour execution limit.'));
       }
       if (signalName) {
-        const detail = diagnostics.trim().split(/[\\r\\n]+/).filter(Boolean).at(-1);
+        const detail = diagnostics.trim().split('\n').filter(Boolean).at(-1);
         console.error('FFmpeg was terminated by a signal.', {
           signal: signalName,
           detail: detail || null,
@@ -111,12 +110,12 @@ function ffmpeg(args, cwd, signal, consume) {
         if (signalName === 'SIGKILL') {
           return reject(new Error('FFmpeg was killed by the server (SIGKILL). The export may have exceeded the server memory limit. Try a shorter clip or a smaller source video.'));
         }
-        return reject(new Error(\`FFmpeg was interrupted by \${signalName}.\${detail ? \` \${detail}\` : ''}\`));
+        return reject(new Error('FFmpeg was interrupted by ' + signalName + (detail ? ' ' + detail : '')));
       }
       if (code !== 0) {
-        const detail = diagnostics.trim().split(/[\\r\\n]+/).filter(line => !line.startsWith('Conversion failed')).at(-1);
+        const detail = diagnostics.trim().split('\n').filter(line => !line.startsWith('Conversion failed')).at(-1);
         console.error('FFmpeg export failed.', { code, detail: detail || null, stderr: diagnostics.trim().slice(-4000) || null });
-        return reject(new Error(\`Video export failed: \${detail || \`FFmpeg exit \${code}\`}\`));
+        return reject(new Error('Video export failed: ' + (detail || 'FFmpeg exit ' + code)));
       }
       resolve(diagnostics);
     });
