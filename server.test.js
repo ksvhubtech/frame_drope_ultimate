@@ -10,6 +10,18 @@ const { createServer, parseMediaLink, stopDownloader } = require('./server');
 
 const video = 'https://www.youtube.com/watch?v=abcdefghijk';
 
+function browserClient(base) {
+  let cookie;
+  return async (path, options = {}) => {
+    const headers = { ...(options.headers || {}) };
+    if (cookie) headers.Cookie = cookie;
+    const response = await fetch(`${base}${path}`, { ...options, headers });
+    const setCookie = response.headers.get('set-cookie');
+    if (setCookie) cookie = setCookie.split(';', 1)[0];
+    return response;
+  };
+}
+
 test('accepts individual YouTube URLs and rejects other addresses', () => {
   for (const url of [video, 'https://youtu.be/abcdefghijk', 'https://youtube.com/shorts/abcdefghijk']) {
     assert.deepEqual(parseMediaLink(url), { platform: 'youtube', url });
@@ -35,53 +47,93 @@ test('recognizes individual Instagram posts, strips tracking, and excludes other
   }
 });
 
-test('routes an Instagram post through the download API and preserves the single-job limit', async t => {
+test('isolates multiple browser sessions and allows concurrent users without sharing jobs or files', async t => {
   const directories = [];
   let release;
   const wait = new Promise(resolve => { release = resolve; });
   const server = createServer({
-    check(platform) { assert.equal(platform, 'instagram'); },
+    check() { return 'python'; },
     async download(media, directory) {
       directories.push(directory);
-      assert.deepEqual(media, { platform: 'instagram', url: 'https://www.instagram.com/p/TestPost/' });
       await wait;
-      const file = path.join(directory, 'test video.mkv');
-      await fs.writeFile(file, 'sample video');
+      const file = path.join(directory, media.platform + '-video.mkv');
+      await fs.writeFile(file, media.platform + ' private sample');
       return file;
     }
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const firstBrowser = browserClient(base);
+  const secondBrowser = browserClient(base);
   t.after(async () => {
+    release();
     await new Promise(resolve => server.close(resolve));
     for (const directory of directories) await fs.rm(directory, { recursive: true, force: true });
   });
-  const base = `http://127.0.0.1:${server.address().port}`;
-  const post = (body, extra = {}) => fetch(`${base}/api/download`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', ...extra }, body: JSON.stringify(body)
-  });
-  const page = await fetch(base);
+
+  const page = await firstBrowser('/');
   assert.equal(page.status, 200);
+  assert.match(page.headers.get('set-cookie'), /fd_session=.*HttpOnly.*SameSite=Lax/);
   assert.match(page.headers.get('content-security-policy'), /frame-src 'self' https:\/\/www\.youtube-nocookie\.com;/);
-  assert.equal((await post({ url: 'https://example.com' })).status, 400);
-  assert.equal((await post({ url: video }, { Origin: 'https://evil.test' })).status, 403);
-  const first = await post({ url: 'https://instagram.com/p/TestPost/?igsh=abc' });
+
+  const badOrigin = await firstBrowser('/api/download', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: 'https://evil.test' },
+    body: JSON.stringify({ url: video })
+  });
+  assert.equal(badOrigin.status, 403);
+
+  const first = await firstBrowser('/api/download', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: 'https://instagram.com/p/TestPost/?igsh=abc' })
+  });
   assert.equal(first.status, 202);
-  const { id } = await first.json();
-  assert.equal((await post({ url: video })).status, 409);
-  assert.equal((await (await fetch(`${base}/api/download/${id}`)).json()).status, 'downloading');
+  const firstId = (await first.json()).id;
+
+  const sameBrowserSecondJob = await firstBrowser('/api/download', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: video })
+  });
+  assert.equal(sameBrowserSecondJob.status, 409, 'one browser session can run one download at a time');
+
+  const secondPage = await secondBrowser('/');
+  assert.equal(secondPage.status, 200);
+  const second = await secondBrowser('/api/download', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: video })
+  });
+  assert.equal(second.status, 202, 'a different browser can start while the first browser is downloading');
+  const secondId = (await second.json()).id;
+  assert.notEqual(firstId, secondId);
+
+  const firstHistory = await (await firstBrowser('/api/download')).json();
+  const secondHistory = await (await secondBrowser('/api/download')).json();
+  assert.equal(firstHistory.jobs.length, 1);
+  assert.equal(firstHistory.jobs[0].id, firstId);
+  assert.equal(secondHistory.jobs.length, 1);
+  assert.equal(secondHistory.jobs[0].id, secondId);
+
+  assert.equal((await firstBrowser(`/api/download/${secondId}`)).status, 404);
+  assert.equal((await secondBrowser(`/api/download/${firstId}`)).status, 404);
+  assert.equal((await firstBrowser(`/api/download/${secondId}/file`)).status, 404);
+  assert.equal((await secondBrowser(`/api/download/${firstId}/file`)).status, 404);
+
   release();
-  let result;
-  for (let i = 0; i < 50; i++) {
-    result = await (await fetch(`${base}/api/download/${id}`)).json();
-    if (result.status !== 'downloading') break;
-    await new Promise(resolve => setTimeout(resolve, 10));
+  async function waitForReady(client, id) {
+    let job;
+    for (let i = 0; i < 100; i++) {
+      job = await (await client(`/api/download/${id}`)).json();
+      if (job.status === 'ready' || job.status === 'error') break;
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    return job;
   }
-  assert.equal(result.status, 'ready');
-  const response = await fetch(`${base}/api/download/${id}/file`);
-  assert.equal(response.status, 200);
-  assert.match(response.headers.get('content-disposition'), /test%20video\.mkv/);
-  assert.equal(await response.text(), 'sample video');
-  assert.equal(await (await fetch(`${base}/api/download/${id}/file`)).text(), 'sample video');
+  assert.equal((await waitForReady(firstBrowser, firstId)).status, 'ready');
+  assert.equal((await waitForReady(secondBrowser, secondId)).status, 'ready');
+
+  const firstFile = await firstBrowser(`/api/download/${firstId}/file`);
+  const secondFile = await secondBrowser(`/api/download/${secondId}/file`);
+  assert.equal(firstFile.status, 200);
+  assert.equal(secondFile.status, 200);
+  assert.equal(await firstFile.text(), 'instagram private sample');
+  assert.equal(await secondFile.text(), 'youtube private sample');
 });
 
 test('reports missing dependencies before starting a job', async t => {
