@@ -8,7 +8,7 @@ const path = require('node:path');
 const { spawn, execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { createInterface } = require('node:readline');
-const { randomUUID } = require('node:crypto');
+const { randomUUID, randomBytes } = require('node:crypto');
 const { previewMedia } = require('./media-preview');
 const { readEditOptions, exportVideo, prepareEditorVideo } = require('./video-export');
 const { createDraftStore, sendEditorVideo, clean: cleanEditor } = require('./editor-drafts');
@@ -20,6 +20,9 @@ if (process.platform === 'win32') {
 
 const MAX_BODY = 8192;
 const RETENTION_MS = 60 * 60 * 1000;
+const SESSION_COOKIE = 'fd_session';
+const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+const MAX_CONCURRENT_TASKS = Math.max(1, Number.parseInt(process.env.MAX_CONCURRENT_TASKS || '2', 10) || 2);
 const YOUTUBE_HOSTS = new Set([
   'youtube.com', 'www.youtube.com', 'm.youtube.com',
   'music.youtube.com', 'youtu.be', 'www.youtu.be'
@@ -212,24 +215,112 @@ function updateTransfer(state, update) {
 }
 
 function createServer({ check = checkTools, download = downloadMedia, preview = previewMedia, cover = previewCover } = {}) {
-  const jobs = new Map();
-  const drafts = createDraftStore(RETENTION_MS);
-  const draftKey = (media, edits) => JSON.stringify([media.url, edits.aspectRatio, edits.clip || null]);
+  const sessions = new Map();
   const engines = new Map();
-  let busy = false;
-  let activePreviews = 0;
+  const taskQueue = [];
+  let activeTasks = 0;
   let activeCovers = 0;
-  let lastPreview, expiry;
+
+  function releaseFactory() {
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      activeTasks--;
+      while (activeTasks < MAX_CONCURRENT_TASKS && taskQueue.length) {
+        const waiting = taskQueue.shift();
+        waiting.signal.removeEventListener('abort', waiting.onAbort);
+        if (waiting.signal.aborted) {
+          waiting.reject(waiting.signal.reason || new Error('Task cancelled.'));
+          continue;
+        }
+        activeTasks++;
+        waiting.resolve(releaseFactory());
+      }
+    };
+  }
+
+  function acquireTask(signal) {
+    if (signal.aborted) return Promise.reject(signal.reason || new Error('Task cancelled.'));
+    if (activeTasks < MAX_CONCURRENT_TASKS) {
+      activeTasks++;
+      return Promise.resolve(releaseFactory());
+    }
+    return new Promise((resolve, reject) => {
+      const waiting = { signal, resolve, reject, onAbort: null };
+      waiting.onAbort = () => {
+        const index = taskQueue.indexOf(waiting);
+        if (index !== -1) taskQueue.splice(index, 1);
+        reject(signal.reason || new Error('Task cancelled.'));
+      };
+      signal.addEventListener('abort', waiting.onAbort, { once: true });
+      taskQueue.push(waiting);
+    });
+  }
+
+  function createSession(id) {
+    const session = {
+      id,
+      jobs: new Map(),
+      drafts: createDraftStore(RETENTION_MS),
+      draftKey: (media, edits) => JSON.stringify([media.url, edits.aspectRatio, edits.clip || null]),
+      busy: false,
+      activePreviews: 0,
+      lastPreview: undefined,
+      previewExpiry: undefined,
+      cleanupTimer: undefined
+    };
+    sessions.set(id, session);
+    return session;
+  }
+
+  function touchSession(session) {
+    clearTimeout(session.cleanupTimer);
+    session.cleanupTimer = setTimeout(async () => {
+      const active = session.busy || [...session.jobs.values()].some(job =>
+        ['queued', 'downloading', 'cancelling'].includes(job.status)
+      );
+      if (active || session.drafts.size) {
+        touchSession(session);
+        return;
+      }
+      for (const id of session.jobs.keys()) removeJob(session, id);
+      clearTimeout(session.previewExpiry);
+      await session.drafts.clear();
+      sessions.delete(session.id);
+    }, SESSION_TTL_MS).unref();
+  }
+
+  function getSession(req, res) {
+    const cookies = Object.fromEntries(String(req.headers.cookie || '').split(';')
+      .map(part => part.trim()).filter(Boolean).map(part => {
+        const index = part.indexOf('=');
+        return index < 0 ? [part, ''] : [part.slice(0, index), part.slice(index + 1)];
+      }));
+    let id = /^[a-f0-9]{64}$/.test(cookies[SESSION_COOKIE] || '') ? cookies[SESSION_COOKIE] : null;
+    let session = id ? sessions.get(id) : null;
+    if (!session) {
+      id = randomBytes(32).toString('hex');
+      session = createSession(id);
+    }
+    touchSession(session);
+    const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+    const secure = forwardedProto === 'https' || process.env.NODE_ENV === 'production' || Boolean(req.socket.encrypted);
+    res.setHeader('Set-Cookie',
+      SESSION_COOKIE + '=' + id + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' +
+      Math.floor(SESSION_TTL_MS / 1000) + (secure ? '; Secure' : ''));
+    return session;
+  }
 
   async function engineFor(platform) {
     if (!engines.has(platform)) engines.set(platform, await check(platform));
     return engines.get(platform);
   }
 
-  function removeJob(id) {
-    const job = jobs.get(id);
+  function removeJob(session, id) {
+    const job = session.jobs.get(id);
     if (!job) return;
-    jobs.delete(id);
+    session.jobs.delete(id);
     clearTimeout(job.cleanupTimer);
     fsp.rm(job.directory, { recursive: true, force: true }).catch(error => {
       console.error(`Failed to clean up download: ${error.message}`);
@@ -242,7 +333,7 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
   }
 
   function publicJob(id, job) {
-    const active = job.status === 'downloading' || job.status === 'cancelling';
+    const active = ['queued', 'downloading', 'cancelling'].includes(job.status);
     const elapsed = (Date.now() - job.progressAt) / 1000;
     return { id, url: job.url, platform: job.platform, title: job.title, createdAt: job.createdAt,
       status: job.status, edits: job.edits, error: job.error, progress: active ? job.progress : undefined,
@@ -301,6 +392,9 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
       }
     }
 
+    // An unpredictable HttpOnly cookie isolates each browser's jobs, files, previews and drafts.
+    const session = getSession(req, res);
+
     if (req.method === 'GET' && pathname === '/') {
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
@@ -318,11 +412,11 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
     }
     const editorPath = /^\/api\/editor\/([0-9a-f-]{36})(\/video)?$/.exec(pathname);
     if (editorPath && req.method === 'DELETE' && !editorPath[2]) {
-      await drafts.discard(editorPath[1]);
+      await session.drafts.discard(editorPath[1]);
       return res.writeHead(204).end();
     }
     if (editorPath && req.method === 'GET' && editorPath[2]) {
-      const lease = drafts.acquire(editorPath[1]);
+      const lease = session.drafts.acquire(editorPath[1]);
       if (!lease) return json(res, 410, { error: 'The editor expired. Open it again.' });
       try { await sendEditorVideo(req, res, lease.draft.prepared.proxy); }
       catch (error) {
@@ -364,16 +458,19 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
           ...(duration > 0 && Number.isFinite(duration) ? { 'X-Source-Duration': String(duration) } : {}),
           'X-Preview-Carousel': carousel ? '1' : '0', 'X-Preview-Audio': audio ? '1' : '0'
         });
-        if (lastPreview?.key === key) {
-          const { type, carousel, audio, duration, data } = lastPreview.result;
+        if (session.lastPreview?.key === key) {
+          const { type, carousel, audio, duration, data } = session.lastPreview.result;
           return res.writeHead(200, { ...headers(type, carousel, audio, duration), 'Content-Length': data.length }).end(data);
         }
-        if (activePreviews >= 2) return json(res, 429, { error: 'Another preview is loading. Try again shortly.' });
-        activePreviews++;
+        if (session.activePreviews >= 1) return json(res, 429, { error: 'Your browser already has a preview loading. Try again shortly.' });
+        session.activePreviews++;
         const controller = new AbortController();
         res.once('close', () => controller.abort());
+        let releaseTask;
         try {
           const engine = await engineFor(media.platform);
+          controller.signal.throwIfAborted();
+          releaseTask = await acquireTask(controller.signal);
           controller.signal.throwIfAborted();
           const result = await preview(media, engine, python, controller.signal, (chunk, carousel, audio, duration) => {
             if (res.destroyed) return;
@@ -381,9 +478,9 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
             res.write(chunk);
           });
           if (!res.destroyed) {
-            lastPreview = { key, result };
-            clearTimeout(expiry);
-            expiry = setTimeout(() => { lastPreview = undefined; }, 120000).unref();
+            session.lastPreview = { key, result };
+            clearTimeout(session.previewExpiry);
+            session.previewExpiry = setTimeout(() => { session.lastPreview = undefined; }, 120000).unref();
             if (res.headersSent) res.end();
             else res.writeHead(200, { ...headers(result.type, result.carousel, result.audio, result.duration), 'Content-Length': result.data.length }).end(result.data);
           }
@@ -393,31 +490,35 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
             else json(res, 502, { error: error.message });
           }
         } finally {
-          activePreviews--;
+          releaseTask?.();
+          session.activePreviews--;
         }
         return;
       }
       let edits;
       try { edits = readEditOptions(value); }
       catch (error) { return json(res, 400, { error: error.message }); }
-      if (busy) return json(res, 409, { error: 'A download is already in progress. Please wait.' });
+      if (session.busy) return json(res, 409, { error: 'Your browser already has a download or editor task in progress. Please wait.' });
       if (pathname === '/api/editor') {
         if (!edits.aspectRatio || edits.framing) return json(res, 400, { error: 'Choose a ratio and optional clip before opening the editor.' });
         if (value.audioCodec !== undefined && !['aac', 'mp3'].includes(value.audioCodec)) return json(res, 400, { error: 'Unknown editor audio codec.' });
-        if (drafts.size >= 3) return json(res, 429, { error: 'Close another video editor before opening this one.' });
-        busy = true;
+        if (session.drafts.size >= 3) return json(res, 429, { error: 'Close another video editor before opening this one.' });
+        session.busy = true;
         const controller = new AbortController();
         res.once('close', () => { if (!res.writableEnded) controller.abort(); });
         const streaming = req.headers.accept === 'application/x-ndjson';
         const report = (stage, percent = null, etaSeconds = null) => {
           if (streaming && !res.destroyed) res.write(`${JSON.stringify({ stage, percent, etaSeconds })}\n`);
         };
-        let directory, result;
+        let directory, result, releaseTask;
         try {
           if (streaming) res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
-          report('source');
           const engine = await engineFor(media.platform);
           controller.signal.throwIfAborted();
+          report('queued');
+          releaseTask = await acquireTask(controller.signal);
+          controller.signal.throwIfAborted();
+          report('source');
           directory = await fsp.mkdtemp(path.join(os.tmpdir(), 'framedrop-editor-'));
           const transfer = {};
           const file = await download(media, directory, update => {
@@ -429,14 +530,15 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
           report('inspect');
           const prepared = await prepareEditorVideo(file, edits, directory, controller.signal, (percent, eta) => report('encode', percent, eta), value.audioCodec);
           controller.signal.throwIfAborted();
-          const id = drafts.add({ directory, file, prepared, key: draftKey(media, edits) });
+          const id = session.drafts.add({ directory, file, prepared, key: session.draftKey(media, edits) });
           directory = undefined;
           result = { id, ...prepared.info };
         } catch (error) {
           result = { error: `Could not prepare the editor: ${error.message}` };
         } finally {
+          releaseTask?.();
           if (directory) await cleanEditor(directory);
-          busy = false;
+          session.busy = false;
         }
         if (!res.destroyed) {
           if (streaming) res.end(`${JSON.stringify(result)}\n`);
@@ -446,36 +548,40 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
       }
       let lease;
       if (value.editorId !== undefined) {
-        lease = drafts.acquire(value.editorId);
+        lease = session.drafts.acquire(value.editorId);
         if (!lease) return json(res, 410, { error: 'The editor expired. Close it and open it again.' });
-        if (lease.draft.key !== draftKey(media, edits) || edits.framing?.mode !== 'keyframes') {
+        if (lease.draft.key !== session.draftKey(media, edits) || edits.framing?.mode !== 'keyframes') {
           await lease.release();
           return json(res, 409, { error: 'This editor belongs to a different source, ratio, clip or framing mode.' });
         }
       }
-      busy = true;
+      session.busy = true;
       try {
         await engineFor(media.platform);
       } catch (error) {
-        busy = false;
+        session.busy = false;
         await lease?.release();
         return json(res, 503, { error: error.message });
       }
       let directory;
       try { directory = await fsp.mkdtemp(path.join(os.tmpdir(), 'video-download-')); }
-      catch (error) { busy = false; await lease?.release(); return json(res, 500, { error: `Could not prepare download: ${error.message}` }); }
+      catch (error) { session.busy = false; await lease?.release(); return json(res, 500, { error: `Could not prepare download: ${error.message}` }); }
       const id = randomUUID();
-      const job = { status: 'downloading', directory, url: media.url, platform: media.platform,
+      const job = { status: 'queued', directory, url: media.url, platform: media.platform,
         edits: Object.keys(edits).length ? edits : undefined,
         title: media.platform === 'youtube' ? `YouTube · ${youtubeId(new URL(media.url))}` : `Instagram · ${new URL(media.url).pathname.split('/').at(-2)}`,
         createdAt: new Date().toISOString(), controller: new AbortController(),
-        progress: media.platform === 'youtube' ? 'Finding the best available YouTube streams…' : undefined };
-      jobs.set(id, job);
+        progress: 'Waiting for an available worker…' };
+      session.jobs.set(id, job);
       json(res, 202, { id });
-      let terminalStatus;
+      let terminalStatus, releaseTask;
       try {
-        const onProgress = update => updateTransfer(job, update);
         const signal = job.controller.signal;
+        releaseTask = await acquireTask(signal);
+        signal.throwIfAborted();
+        job.status = 'downloading';
+        job.progress = media.platform === 'youtube' ? 'Finding the best available YouTube streams…' : 'Preparing Instagram download…';
+        const onProgress = update => updateTransfer(job, update);
         const source = lease?.draft.file || await download(media, directory, onProgress, engines.get(media.platform), signal);
         signal.throwIfAborted();
         job.file = job.edits ? await exportVideo(source, job.edits, onProgress, signal, directory, lease?.draft.prepared) : source;
@@ -493,38 +599,39 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
           ? 'YouTube stopped sending data. Check your connection and try the download again in a few minutes.'
           : error.message || 'Download failed.';
       } finally {
+        releaseTask?.();
         await lease?.release();
         if (terminalStatus !== 'ready') {
           try { await fsp.rm(directory, { recursive: true, force: true, maxRetries: 3 }); }
           catch (error) { job.error = `Could not clean up the partial download: ${error.message}`; console.error(job.error); }
         }
         job.status = terminalStatus;
-        busy = false;
-        job.cleanupTimer = setTimeout(() => removeJob(id), RETENTION_MS);
+        session.busy = false;
+        job.cleanupTimer = setTimeout(() => removeJob(session, id), RETENTION_MS);
         job.cleanupTimer.unref();
       }
       return;
     }
 
     if (req.method === 'GET' && pathname === '/api/download') {
-      return json(res, 200, { videoEdits: true, manualFraming: true, keyframeEditor: true, editorProgress: true, jobs: [...jobs].reverse().map(([id, job]) => publicJob(id, job)) });
+      return json(res, 200, { videoEdits: true, manualFraming: true, keyframeEditor: true, editorProgress: true, jobs: [...session.jobs].reverse().map(([id, job]) => publicJob(id, job)) });
     }
 
     const match = pathname.match(/^\/api\/download\/([0-9a-f-]{36})(\/file)?$/);
     if (req.method === 'DELETE' && match && !match[2]) {
-      const job = jobs.get(match[1]);
+      const job = session.jobs.get(match[1]);
       if (!job) return json(res, 404, { error: 'Download not found or expired.' });
-      if (!['downloading', 'cancelling', 'cancelled'].includes(job.status)) {
+      if (!['queued', 'downloading', 'cancelling', 'cancelled'].includes(job.status)) {
         return json(res, 409, { error: 'This download has already finished.' });
       }
-      if (job.status === 'downloading') {
+      if (job.status === 'queued' || job.status === 'downloading') {
         job.status = 'cancelling';
         job.controller.abort(new Error('Download cancelled.'));
       }
       return json(res, job.status === 'cancelled' ? 200 : 202, publicJob(match[1], job));
     }
     if (req.method === 'GET' && match) {
-      const job = jobs.get(match[1]);
+      const job = session.jobs.get(match[1]);
       if (!job) return json(res, 404, { error: 'Download not found or expired.' });
       if (!match[2]) return json(res, 200, publicJob(match[1], job));
       if (job.status !== 'ready') return json(res, 409, { error: 'The file is not ready.' });
