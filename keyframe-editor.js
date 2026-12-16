@@ -47,7 +47,7 @@ function createKeyframeEditor(changed, clockLabel, sourceTime, estimatedTime) {
   }
   function showProgress({ stage, percent, etaSeconds }) {
     const label = {
-      queued: 'Waiting for an available processing slot',
+      queued: 'Starting editor preparation…',
       source: '1 of 2 · Fetching source',
       inspect: '2 of 2 · Checking footage',
       encode: '2 of 2 · Preparing edit copy'
