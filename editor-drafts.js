@@ -40,7 +40,10 @@ function createDraftStore(lifetime) {
         if (--draft.users === 0 && draft.retired) await clean(draft.directory);
       } };
     },
-    discard
+    discard,
+    async clear() {
+      await Promise.all([...drafts.keys()].map(discard));
+    }
   };
 }
 
