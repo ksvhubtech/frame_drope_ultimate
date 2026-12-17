@@ -180,4 +180,12 @@ if __name__ == "__main__":
     try:
         print(json.dumps(str(download_video(sys.argv[1], Path(sys.argv[2]), sys.argv[3]))))
     except (DownloadError, TransportError, OSError, subprocess.CalledProcessError) as exc:
-        sys.exit(str(exc))
+        message = str(exc)
+        if any(term in message.lower() for term in (
+                "sign in to confirm", "not a bot", "http error 403", "po token", "botguard")):
+            message = (
+                "YouTube rejected this server request with an anti-bot or access check. "
+                "FrameDrop's automatic PO-token provider is enabled; try again later. "
+                "Videos that require account sign-in are not supported."
+            )
+        sys.exit(message)
