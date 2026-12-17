@@ -35,6 +35,7 @@ ENV PATH="/opt/venv/bin:${PATH}"
 COPY . .
 
 RUN node --check server.js \
+    && node --check railway-start.js \
     && node --check app.js \
     && node --check video-export.js \
     && node --check preview-input.js \
