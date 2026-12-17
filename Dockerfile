@@ -18,7 +18,7 @@ RUN apt-get update \
 # Keep the provider and Python plugin on the same release.
 RUN git clone --depth 1 --branch 2.0.2 https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git /opt/bgutil-ytdlp-pot-provider \
     && cd /opt/bgutil-ytdlp-pot-provider/server \
-    && npm ci \
+    && npm ci --include=dev \
     && npx tsc
 
 WORKDIR /app
