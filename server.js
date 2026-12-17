@@ -241,7 +241,7 @@ function updateTransfer(state, update) {
     state.etaSeconds = !eta ? null : eta[3] ? +eta[1] * 3600 + +eta[2] * 60 + +eta[3] : +eta[1] * 60 + +eta[2];
   } else if (update && typeof update === 'object') {
     if (typeof update.title === 'string' && update.title.trim()) state.title = update.title.trim().slice(0, 256);
-    if (typeof update.quality === 'string' && /^\\d{2,5}×\\d{2,5}(?: · \\d+(?:\\.\\d+)? fps)?$/.test(update.quality)) {
+    if (typeof update.quality === 'string' && /^[0-9]{2,5}×[0-9]{2,5}(?: · [0-9]+(?:[.][0-9]+)? fps)?$/.test(update.quality)) {
       state.quality = update.quality;
     }
     if (Object.hasOwn(update, 'etaSeconds')) {
