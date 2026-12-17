@@ -133,6 +133,29 @@
         <p id="quality-help" class="setting-help">Automatic only. This server does not support resolution limits.</p>
       </div>
     </div>
+    <section class="youtube-auth-setting" aria-labelledby="youtube-auth-title">
+      <h3 id="youtube-auth-title">Connect YouTube</h3>
+      <p class="youtube-auth-copy">Some videos require a signed-in YouTube session. Sign in on YouTube, then connect a Netscape-format cookies.txt file. FrameDrop never asks for your Google password.</p>
+      <a class="youtube-signin-link" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer">Open YouTube sign-in</a>
+      <div class="youtube-auth-actions">
+        <button id="youtube-connect" type="button">Upload cookies.txt</button>
+        <button id="youtube-disconnect" type="button" hidden>Disconnect</button>
+        <input id="youtube-cookies-file" type="file" accept=".txt,text/plain" hidden>
+      </div>
+      <p id="youtube-auth-status" class="setting-help" role="status" aria-live="polite">Checking connection…</p>
+      <details id="youtube-auth-help">
+        <summary><span>How to connect securely</span><svg class="icon chevron" aria-hidden="true"><use href="#icon-chevron"/></svg></summary>
+        <div class="details-content">
+          <ol>
+            <li>Open YouTube in a private/incognito browser window and sign in to your own account. Complete any YouTube “I’m not a robot” check on YouTube itself.</li>
+            <li>Export YouTube cookies in Netscape <code>cookies.txt</code> format. Follow the <a href="https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies" target="_blank" rel="noopener noreferrer">yt-dlp cookie export guidance</a>.</li>
+            <li>Choose <strong>Upload cookies.txt</strong> here. The file is stored temporarily for this browser session, is not shown to other users, and is deleted when you disconnect or this session expires.</li>
+          </ol>
+          <p>Never send your cookies file to anyone. It contains a login session, so treat it like a password. YouTube OAuth sign-in is not supported by yt-dlp; cookies are the supported method.</p>
+          <p>A checkbox on FrameDrop cannot complete YouTube’s own bot verification. If YouTube asks for a CAPTCHA, complete it on youtube.com before exporting the cookies.</p>
+        </div>
+      </details>
+    </section>
     <button id="choose-folder" type="button" class="setting-action">
       <svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg>
       <span>Default Save Location<small id="folder-name">Browser downloads</small></span>
