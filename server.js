@@ -19,6 +19,7 @@ if (process.platform === 'win32') {
 }
 
 const MAX_BODY = 8192;
+const MAX_YOUTUBE_COOKIE_BYTES = 512 * 1024;
 const RETENTION_MS = 60 * 60 * 1000;
 const SESSION_COOKIE = 'fd_session';
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
@@ -58,6 +59,41 @@ function parseMediaLink(value) {
 }
 
 const exec = promisify(execFile);
+function validateYoutubeCookies(content) {
+  if (typeof content !== 'string' || !content.trim()) {
+    throw new Error('Choose a non-empty Netscape cookies.txt file.');
+  }
+  if (Buffer.byteLength(content, 'utf8') > MAX_YOUTUBE_COOKIE_BYTES) {
+    throw new Error('The cookies.txt file is too large. Maximum size is 512 KB.');
+  }
+
+  let youtubeCookies = 0;
+  let cookieRows = 0;
+  for (const rawLine of content.split(/\\r?\\n/)) {
+    if (!rawLine || rawLine.startsWith('#') && !rawLine.startsWith('#HttpOnly_')) continue;
+    const line = rawLine.startsWith('#HttpOnly_') ? rawLine.slice('#HttpOnly_'.length) : rawLine;
+    const fields = line.split('\\t');
+    if (fields.length !== 7) throw new Error('The file is not a valid Netscape cookies.txt export.');
+    const domain = fields[0].replace(/^\\./, '').toLowerCase();
+    const allowed = domain === 'youtube.com' || domain.endsWith('.youtube.com') ||
+      domain === 'google.com' || domain.endsWith('.google.com') ||
+      domain === 'googlevideo.com' || domain.endsWith('.googlevideo.com');
+    if (!allowed) throw new Error('Only Google and YouTube cookies are accepted. Export cookies for YouTube only.');
+    if (!/^(TRUE|FALSE)$/i.test(fields[1]) || !fields[2].startsWith('/') ||
+        !/^(TRUE|FALSE)$/i.test(fields[3]) || !/^\\d+$/.test(fields[4]) ||
+        !/^[^\\s\\t]+$/.test(fields[5]) || /[\\r\\n\\t]/.test(fields[6])) {
+      throw new Error('The file contains an invalid cookie row. Export it again in Netscape cookies.txt format.');
+    }
+    cookieRows++;
+    if (domain === 'youtube.com' || domain.endsWith('.youtube.com')) youtubeCookies++;
+  }
+
+  if (!cookieRows || !youtubeCookies) {
+    throw new Error('No YouTube cookies were found. Export cookies from a signed-in YouTube session.');
+  }
+  return content.endsWith('\\n') ? content : content + '\\n';
+}
+
 async function previewCover(media, signal) {
   const opts = { windowsHide: true, signal, timeout: 6000, maxBuffer: 1024 * 1024, encoding: 'buffer' };
   const args = ['--disable', '--silent', '--show-error', '--fail', '--proto', '=https',
@@ -118,12 +154,13 @@ async function stopDownloader(child) {
   }
 }
 
-function downloadMedia({ platform, url }, directory, onProgress, engine, signal) {
+function downloadMedia({ platform, url, cookieFile }, directory, onProgress, engine, signal) {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
     const instagram = platform === 'instagram';
+    const cookieArgs = !instagram && cookieFile ? ['--cookies', cookieFile] : [];
     const args = instagram ? [path.join(__dirname, 'instagram_download.py'), url, directory]
-      : engine === 'python' ? [path.join(__dirname, 'youtube_download.py'), url, directory, process.execPath] : [
+      : engine === 'python' ? [path.join(__dirname, 'youtube_download.py'), url, directory, process.execPath, ...(cookieFile ? [cookieFile] : [])] : [
       '--ignore-config', '--no-playlist', '--no-warnings', '--concurrent-fragments', '4',
       '--progress', '--newline', '--progress-delta', '0.5',
       '--progress-template', 'download:FD_PROGRESS Downloading stream: %(progress._percent_str)s at %(progress._speed_str)s ETA %(progress._eta_str)s',
@@ -131,6 +168,7 @@ function downloadMedia({ platform, url }, directory, onProgress, engine, signal)
       ...(process.platform === 'win32' ? ['--compat-options', 'no-certifi'] : []),
       '--js-runtimes', `node:${process.execPath}`,
       '--extractor-args', 'youtube:player_client=mweb',
+      ...cookieArgs,
       '--no-simulate', '--windows-filenames',
       '-f', 'bestvideo*+bestaudio/best',
       '--merge-output-format', 'mkv',
@@ -225,12 +263,23 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
       draftKey: (media, edits) => JSON.stringify([media.url, edits.aspectRatio, edits.clip || null]),
       busy: false,
       activePreviews: 0,
+      youtubeCookieDirectory: undefined,
+      youtubeCookieFile: undefined,
+      youtubeConnectedAt: undefined,
       lastPreview: undefined,
       previewExpiry: undefined,
       cleanupTimer: undefined
     };
     sessions.set(id, session);
     return session;
+  }
+
+  async function clearYoutubeCookies(session) {
+    const directory = session.youtubeCookieDirectory;
+    session.youtubeCookieDirectory = undefined;
+    session.youtubeCookieFile = undefined;
+    session.youtubeConnectedAt = undefined;
+    if (directory) await fsp.rm(directory, { recursive: true, force: true, maxRetries: 3 });
   }
 
   function touchSession(session) {
@@ -246,6 +295,7 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
       for (const id of session.jobs.keys()) removeJob(session, id);
       clearTimeout(session.previewExpiry);
       await session.drafts.clear();
+      await clearYoutubeCookies(session);
       sessions.delete(session.id);
     }, SESSION_TTL_MS).unref();
   }
@@ -354,6 +404,65 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
     // An unpredictable HttpOnly cookie isolates each browser's jobs, files, previews and drafts.
     const session = getSession(req, res);
 
+    if (req.method === 'GET' && pathname === '/api/youtube-auth') {
+      return json(res, 200, {
+        connected: Boolean(session.youtubeCookieFile),
+        connectedAt: session.youtubeConnectedAt || null
+      });
+    }
+
+    if (req.method === 'DELETE' && pathname === '/api/youtube-auth') {
+      try {
+        await clearYoutubeCookies(session);
+        return json(res, 200, { connected: false });
+      } catch (error) {
+        console.error('Could not remove the private YouTube cookie file:', error.message);
+        return json(res, 500, { error: 'Could not disconnect YouTube on this device.' });
+      }
+    }
+
+    if (req.method === 'POST' && pathname === '/api/youtube-auth') {
+      if (req.headers['sec-fetch-site'] === 'cross-site') {
+        return json(res, 403, { error: 'Cross-site requests are not allowed.' });
+      }
+      const contentType = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+      if (contentType !== 'text/plain') return json(res, 415, { error: 'Upload a Netscape cookies.txt file as plain text.' });
+
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > MAX_YOUTUBE_COOKIE_BYTES) return json(res, 413, { error: 'The cookies.txt file is too large. Maximum size is 512 KB.' });
+        chunks.push(chunk);
+      }
+
+      let cookieText;
+      try {
+        cookieText = validateYoutubeCookies(Buffer.concat(chunks).toString('utf8'));
+      } catch (error) {
+        return json(res, 400, { error: error.message });
+      }
+
+      let directory;
+      try {
+        directory = await fsp.mkdtemp(path.join(os.tmpdir(), 'framedrop-youtube-auth-'));
+        await fsp.chmod(directory, 0o700);
+        const file = path.join(directory, 'cookies.txt');
+        await fsp.writeFile(file, cookieText, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+        const previous = session.youtubeCookieDirectory;
+        session.youtubeCookieDirectory = directory;
+        session.youtubeCookieFile = file;
+        session.youtubeConnectedAt = new Date().toISOString();
+        directory = undefined;
+        if (previous) await fsp.rm(previous, { recursive: true, force: true, maxRetries: 3 });
+        return json(res, 200, { connected: true, connectedAt: session.youtubeConnectedAt });
+      } catch (error) {
+        if (directory) await fsp.rm(directory, { recursive: true, force: true }).catch(() => {});
+        console.error('Could not store the private YouTube cookie file:', error.message);
+        return json(res, 500, { error: 'Could not connect YouTube on this device. Please try again.' });
+      }
+    }
+
     if (req.method === 'GET' && pathname === '/') {
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
@@ -397,6 +506,7 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
       try { value = JSON.parse(body); } catch { return json(res, 400, { error: 'Invalid request.' }); }
       const media = parseMediaLink(value?.url);
       if (!media) return json(res, 400, { error: 'Enter a YouTube video link or a public Instagram post or Reel link.' });
+      if (media.platform === 'youtube' && session.youtubeCookieFile) media.cookieFile = session.youtubeCookieFile;
       if (pathname === '/api/preview/cover') {
         const controller = new AbortController();
         res.once('close', () => controller.abort());
