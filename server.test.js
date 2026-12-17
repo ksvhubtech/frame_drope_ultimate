@@ -22,6 +22,67 @@ function browserClient(base) {
   };
 }
 
+test('keeps YouTube cookies private to one browser and deletes the temporary cookie file after preview', async t => {
+  let observedCookieFile;
+  let observedCookieText;
+  let observedMode;
+  const server = createServer({
+    check() { return 'python'; },
+    async preview(media) {
+      observedCookieFile = media.cookieFile;
+      assert.ok(observedCookieFile, 'connected session should receive a short-lived cookie file');
+      observedCookieText = await fs.readFile(observedCookieFile, 'utf8');
+      observedMode = (await fs.stat(observedCookieFile)).mode & 0o777;
+      return { type: 'video/mp4', data: Buffer.from('private-preview'), carousel: false, audio: false, duration: 1 };
+    }
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browserA = browserClient(base);
+  const browserB = browserClient(base);
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  const initialA = await (await browserA('/api/youtube-auth')).json();
+  const initialB = await (await browserB('/api/youtube-auth')).json();
+  assert.equal(initialA.connected, false);
+  assert.equal(initialB.connected, false);
+
+  const invalid = await browserB('/api/youtube-auth', {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain' },
+    body: '# Netscape HTTP Cookie File\n.example.invalid\tTRUE\t/\tTRUE\t1893456000\tSID\tfake\n'
+  });
+  assert.equal(invalid.status, 400, 'cookies for unrelated domains must be rejected');
+
+  const cookieText = '# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t1893456000\tLOGIN_INFO\tfake-session\n.google.com\tTRUE\t/\tTRUE\t1893456000\tSID\tfake-google-session\n';
+  const connected = await browserA('/api/youtube-auth', {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain' },
+    body: cookieText
+  });
+  assert.equal(connected.status, 200);
+  assert.equal((await connected.json()).connected, true);
+  assert.equal((await (await browserA('/api/youtube-auth')).json()).connected, true);
+  assert.equal((await (await browserB('/api/youtube-auth')).json()).connected, false);
+
+  const previewResponse = await browserA('/api/preview', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: video })
+  });
+  assert.equal(previewResponse.status, 200);
+  assert.equal(await previewResponse.text(), 'private-preview');
+  assert.equal(observedCookieText, cookieText);
+  assert.equal(observedMode, 0o600);
+  await assert.rejects(fs.stat(observedCookieFile), error => error.code === 'ENOENT');
+
+  const disconnected = await browserA('/api/youtube-auth', { method: 'DELETE' });
+  assert.equal(disconnected.status, 200);
+  assert.equal((await disconnected.json()).connected, false);
+  assert.equal((await (await browserA('/api/youtube-auth')).json()).connected, false);
+  assert.equal((await (await browserB('/api/youtube-auth')).json()).connected, false);
+});
+
 test('accepts individual YouTube URLs and rejects other addresses', () => {
   for (const url of [video, 'https://youtu.be/abcdefghijk', 'https://youtube.com/shorts/abcdefghijk']) {
     assert.deepEqual(parseMediaLink(url), { platform: 'youtube', url });
