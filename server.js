@@ -279,13 +279,14 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
   }
 
   async function withYoutubeCookies(session, media, action) {
-    if (media.platform !== 'youtube' || !session.youtubeCookies) return action();
+    const cookieText = session.youtubeCookies;
+    if (media.platform !== 'youtube' || !cookieText) return action();
     const directory = await fsp.mkdtemp(path.join(os.tmpdir(), 'framedrop-cookie-use-'));
     const file = path.join(directory, 'cookies.txt');
     const previous = media.cookieFile;
     try {
       await fsp.chmod(directory, 0o700);
-      await fsp.writeFile(file, session.youtubeCookies, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+      await fsp.writeFile(file, cookieText, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
       media.cookieFile = file;
       return await action();
     } finally {
@@ -428,7 +429,7 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
         await clearYoutubeCookies(session);
         return json(res, 200, { connected: false });
       } catch (error) {
-        console.error('Could not remove the private YouTube cookie file:', error.message);
+        console.error('Could not clear the private YouTube session:', error.message);
         return json(res, 500, { error: 'Could not disconnect YouTube on this device.' });
       }
     }
@@ -503,7 +504,6 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
       try { value = JSON.parse(body); } catch { return json(res, 400, { error: 'Invalid request.' }); }
       const media = parseMediaLink(value?.url);
       if (!media) return json(res, 400, { error: 'Enter a YouTube video link or a public Instagram post or Reel link.' });
-      if (media.platform === 'youtube' && session.youtubeCookies) media.youtubeSessionConnected = true;
       if (pathname === '/api/preview/cover') {
         const controller = new AbortController();
         res.once('close', () => controller.abort());
