@@ -320,7 +320,7 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
       const keySet = await keysResponse.json();
       if (!Array.isArray(keySet.keys)) throw new Error('Google signing keys are invalid.');
       const cacheControl = keysResponse.headers.get('cache-control') || '';
-      const maxAge = Number(/(?:^|,)\\s*max-age=(\\d+)/i.exec(cacheControl)?.[1] || 3600);
+      const maxAge = Number(/(?:^|,)\s*max-age=(\d+)/i.exec(cacheControl)?.[1] || 3600);
       googleJwksCache = {
         keys: keySet.keys,
         expiresAt: Date.now() + Math.min(Math.max(maxAge, 60), 21600) * 1000
