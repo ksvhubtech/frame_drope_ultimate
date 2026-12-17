@@ -9,9 +9,17 @@ RUN apt-get update \
        ca-certificates \
        curl \
        ffmpeg \
+       git \
        python3 \
        python3-venv \
     && rm -rf /var/lib/apt/lists/*
+
+# Install a private, loopback-only YouTube Proof-of-Origin token provider.
+# Keep the provider and Python plugin on the same release.
+RUN git clone --depth 1 --branch 2.0.2 https://github.com/Brainicism/bgutil-ytdlp-pot-provider.git /opt/bgutil-ytdlp-pot-provider \
+    && cd /opt/bgutil-ytdlp-pot-provider/server \
+    && npm ci \
+    && npx tsc
 
 WORKDIR /app
 
@@ -37,4 +45,4 @@ RUN node --check server.js \
 
 EXPOSE 8080
 
-CMD ["npm", "start"]
+CMD ["node", "railway-start.js"]
