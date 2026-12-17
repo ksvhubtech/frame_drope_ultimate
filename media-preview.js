@@ -77,8 +77,9 @@ async function renderVideo(input, duration, heatmap, signal, directory, onChunk,
   return stdout;
 }
 
-async function previewMedia({ platform, url }, engine, python, signal, onVideoChunk) {
+async function previewMedia({ platform, url, cookieFile }, engine, python, signal, onVideoChunk) {
   const instagram = platform === 'instagram';
+  const cookieArgs = !instagram && cookieFile ? ['--cookies', cookieFile] : [];
   const command = instagram || engine === 'python' ? python : 'yt-dlp';
   const args = instagram ? [path.join(__dirname, 'instagram_download.py'), '--preview', url] : [
     ...(engine === 'python' ? ['-m', 'yt_dlp'] : []),
@@ -86,6 +87,7 @@ async function previewMedia({ platform, url }, engine, python, signal, onVideoCh
     ...(process.platform === 'win32' ? ['--compat-options', 'no-certifi'] : []),
     '--js-runtimes', `node:${process.execPath}`,
     '--extractor-args', 'youtube:player_client=mweb',
+    ...cookieArgs,
     '-f', 'bv[protocol=https]+ba[protocol=https]/b[protocol=https]/bv*[protocol=https]',
     '-S', 'res:1080,hdr:sdr', '--simulate', '--print', '%(.{url,http_headers,is_live,duration,heatmap,acodec,requested_formats})j', '--', url
   ];
@@ -128,9 +130,12 @@ async function previewMedia({ platform, url }, engine, python, signal, onVideoCh
     throw new Error('The platform did not return a supported preview stream.');
   }
 
-  const streamHeaders = item => Object.entries(item.http_headers || source.http_headers || {})
-    .filter(([name, value]) => /^(user-agent|referer|origin)$/i.test(name) && typeof value === 'string' && !/[\r\n]/.test(value))
-    .flatMap(([name, value]) => ['--header', `${name}: ${value}`]);
+  const streamHeaders = item => [
+    ...Object.entries(item.http_headers || source.http_headers || {})
+      .filter(([name, value]) => /^(user-agent|referer|origin)$/i.test(name) && typeof value === 'string' && !/[\\r\\n]/.test(value))
+      .flatMap(([name, value]) => ['--header', `${name}: ${value}`]),
+    ...(cookieFile ? ['--cookie', cookieFile] : [])
+  ];
   const headers = streamHeaders(videoSource);
   const photo = source.format_id === 'photo';
   const duration = !photo && !source.carousel && Number.isFinite(source.duration) && source.duration > 0
