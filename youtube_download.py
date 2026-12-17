@@ -118,6 +118,7 @@ def fetch_pair(info, tracks, output, options, report, refresh, detail=details):
 def download_video(url, directory, node, report=progress, detail=details):
     options = {
         "format": "bestvideo*+bestaudio/best", "merge_output_format": "mkv",
+        "extractor_args": {"youtube": {"player_client": ["mweb"]}},
         "noplaylist": True, "windowsfilenames": True,
         "outtmpl": str(directory / "%(title).120B [%(id)s].%(ext)s"),
         "js_runtimes": {"node": {"path": node}},
