@@ -492,7 +492,7 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
       return json(res, 400, { error: 'Invalid request URL.' });
     }
 
-    // Railway's health probe is intentionally independent of the public Host header.
+    // The platform health probe is intentionally independent of the public Host header.
     if (req.method === 'GET' && pathname === '/health') {
       return json(res, 200, { status: 'ok' });
     }
@@ -509,6 +509,8 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
     const allowedHostnames = new Set([
       'localhost',
       '127.0.0.1',
+      process.env.RENDER_EXTERNAL_HOSTNAME,
+      process.env.FRAMEDROP_PUBLIC_HOSTNAME,
       process.env.RAILWAY_PUBLIC_DOMAIN,
       process.env.RAILWAY_PRIVATE_DOMAIN
     ].filter(Boolean).map(value => {

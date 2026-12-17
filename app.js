@@ -89,7 +89,7 @@ async function initializeAccountAuth() {
     if (!result.enabled) {
       authGate.hidden = false;
       authButton.hidden = true;
-      setAuthMessage('Google Sign-In is not configured on this server. Add the Google OAuth variables in Railway.', true);
+      setAuthMessage('Google Sign-In is not configured on this server. Add the Google OAuth variables in the hosting environment.', true);
       return;
     }
     if (!result.user) {
