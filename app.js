@@ -637,7 +637,7 @@ function renderDownloadHistory(jobs) {
     entry.detail.textContent = [time, job.edits?.aspectRatio, framing?.mode === 'center' ? 'Centered' :
       framing?.mode === 'keyframes' ? `Focus keyframes (${framing.points.length})` :
       framing?.mode === 'timed' ? `Timed moves (${framing.moves.length})` : '', clip && `${clockLabel(clip.start)}–${clockLabel(clip.end)}`,
-      state, job.error].filter(Boolean).join(' · ');
+      job.quality && `Quality: ${job.quality}`, state, job.error].filter(Boolean).join(' · ');
   }
   historyEmpty.hidden = jobs.length > 0;
 }

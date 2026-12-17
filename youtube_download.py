@@ -115,9 +115,24 @@ def fetch_pair(info, tracks, output, options, report, refresh, detail=details):
     return output
 
 
+def selected_quality(info):
+    formats = info.get("requested_formats") or [info]
+    video = next((item for item in formats if item.get("vcodec") not in {None, "none"}), info)
+    width = video.get("width") or info.get("width")
+    height = video.get("height") or info.get("height")
+    fps = video.get("fps") or info.get("fps")
+    if not isinstance(width, (int, float)) or not isinstance(height, (int, float)):
+        return None
+    label = f"{int(width)}×{int(height)}"
+    if isinstance(fps, (int, float)) and fps > 0:
+        label += f" · {fps:g} fps"
+    return label
+
+
 def download_video(url, directory, node, report=progress, detail=details, cookie_file=None):
     options = {
-        "format": "bestvideo*+bestaudio/best", "merge_output_format": "mkv",
+        "format": "bestvideo+bestaudio/best", "format_sort": ["res", "fps", "hdr:12"],
+        "merge_output_format": "mkv",
         "extractor_args": {"youtube": {"player_client": ["mweb"]}},
         "noplaylist": True, "windowsfilenames": True,
         "outtmpl": str(directory / "%(title).120B [%(id)s].%(ext)s"),
@@ -132,7 +147,7 @@ def download_video(url, directory, node, report=progress, detail=details, cookie
 
     with YoutubeDL(dict(options)) as downloader:
         info = downloader.extract_info(url, download=False)
-        detail(title=info.get("title"))
+        detail(title=info.get("title"), quality=selected_quality(info))
         tracks = direct_pair(info)
         if tracks:
             output = Path(downloader.prepare_filename({**info, "ext": "mkv"}))

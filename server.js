@@ -170,7 +170,8 @@ function downloadMedia({ platform, url, cookieFile }, directory, onProgress, eng
       '--extractor-args', 'youtube:player_client=mweb',
       ...cookieArgs,
       '--no-simulate', '--windows-filenames',
-      '-f', 'bestvideo*+bestaudio/best',
+      '-f', 'bestvideo+bestaudio/best',
+      '-S', 'res,fps,hdr:12',
       '--merge-output-format', 'mkv',
       '-o', path.join(directory, '%(title).120B [%(id)s].%(ext)s'),
       '--print', 'after_move:%(filepath)j', '--', url
@@ -240,6 +241,9 @@ function updateTransfer(state, update) {
     state.etaSeconds = !eta ? null : eta[3] ? +eta[1] * 3600 + +eta[2] * 60 + +eta[3] : +eta[1] * 60 + +eta[2];
   } else if (update && typeof update === 'object') {
     if (typeof update.title === 'string' && update.title.trim()) state.title = update.title.trim().slice(0, 256);
+    if (typeof update.quality === 'string' && /^\\d{2,5}×\\d{2,5}(?: · \\d+(?:\\.\\d+)? fps)?$/.test(update.quality)) {
+      state.quality = update.quality;
+    }
     if (Object.hasOwn(update, 'etaSeconds')) {
       state.etaSeconds = Number.isFinite(update.etaSeconds) && update.etaSeconds >= 0 ? update.etaSeconds : null;
       state.progressAt = Date.now();
@@ -478,7 +482,7 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
   function publicJob(id, job) {
     const active = ['queued', 'downloading', 'cancelling'].includes(job.status);
     const elapsed = (Date.now() - job.progressAt) / 1000;
-    return { id, url: job.url, platform: job.platform, title: job.title, createdAt: job.createdAt,
+    return { id, url: job.url, platform: job.platform, title: job.title, quality: job.quality, createdAt: job.createdAt,
       status: job.status, edits: job.edits, error: job.error, progress: active ? job.progress : undefined,
       etaSeconds: job.status === 'downloading' && elapsed < 10 && Number.isFinite(job.etaSeconds)
         ? Math.max(0, Math.ceil(job.etaSeconds - elapsed)) : null };
