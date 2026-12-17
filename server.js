@@ -263,8 +263,7 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
       draftKey: (media, edits) => JSON.stringify([media.url, edits.aspectRatio, edits.clip || null]),
       busy: false,
       activePreviews: 0,
-      youtubeCookieDirectory: undefined,
-      youtubeCookieFile: undefined,
+      youtubeCookies: undefined,
       youtubeConnectedAt: undefined,
       lastPreview: undefined,
       previewExpiry: undefined,
@@ -275,11 +274,24 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
   }
 
   async function clearYoutubeCookies(session) {
-    const directory = session.youtubeCookieDirectory;
-    session.youtubeCookieDirectory = undefined;
-    session.youtubeCookieFile = undefined;
+    session.youtubeCookies = undefined;
     session.youtubeConnectedAt = undefined;
-    if (directory) await fsp.rm(directory, { recursive: true, force: true, maxRetries: 3 });
+  }
+
+  async function withYoutubeCookies(session, media, action) {
+    if (media.platform !== 'youtube' || !session.youtubeCookies) return action();
+    const directory = await fsp.mkdtemp(path.join(os.tmpdir(), 'framedrop-cookie-use-'));
+    const file = path.join(directory, 'cookies.txt');
+    const previous = media.cookieFile;
+    try {
+      await fsp.chmod(directory, 0o700);
+      await fsp.writeFile(file, session.youtubeCookies, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+      media.cookieFile = file;
+      return await action();
+    } finally {
+      media.cookieFile = previous;
+      await fsp.rm(directory, { recursive: true, force: true, maxRetries: 3 });
+    }
   }
 
   function touchSession(session) {
@@ -406,7 +418,7 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
 
     if (req.method === 'GET' && pathname === '/api/youtube-auth') {
       return json(res, 200, {
-        connected: Boolean(session.youtubeCookieFile),
+        connected: Boolean(session.youtubeCookies),
         connectedAt: session.youtubeConnectedAt || null
       });
     }
@@ -443,24 +455,9 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
         return json(res, 400, { error: error.message });
       }
 
-      let directory;
-      try {
-        directory = await fsp.mkdtemp(path.join(os.tmpdir(), 'framedrop-youtube-auth-'));
-        await fsp.chmod(directory, 0o700);
-        const file = path.join(directory, 'cookies.txt');
-        await fsp.writeFile(file, cookieText, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
-        const previous = session.youtubeCookieDirectory;
-        session.youtubeCookieDirectory = directory;
-        session.youtubeCookieFile = file;
-        session.youtubeConnectedAt = new Date().toISOString();
-        directory = undefined;
-        if (previous) await fsp.rm(previous, { recursive: true, force: true, maxRetries: 3 });
-        return json(res, 200, { connected: true, connectedAt: session.youtubeConnectedAt });
-      } catch (error) {
-        if (directory) await fsp.rm(directory, { recursive: true, force: true }).catch(() => {});
-        console.error('Could not store the private YouTube cookie file:', error.message);
-        return json(res, 500, { error: 'Could not connect YouTube on this device. Please try again.' });
-      }
+      session.youtubeCookies = cookieText;
+      session.youtubeConnectedAt = new Date().toISOString();
+      return json(res, 200, { connected: true, connectedAt: session.youtubeConnectedAt });
     }
 
     if (req.method === 'GET' && pathname === '/') {
@@ -506,7 +503,7 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
       try { value = JSON.parse(body); } catch { return json(res, 400, { error: 'Invalid request.' }); }
       const media = parseMediaLink(value?.url);
       if (!media) return json(res, 400, { error: 'Enter a YouTube video link or a public Instagram post or Reel link.' });
-      if (media.platform === 'youtube' && session.youtubeCookieFile) media.cookieFile = session.youtubeCookieFile;
+      if (media.platform === 'youtube' && session.youtubeCookies) media.youtubeSessionConnected = true;
       if (pathname === '/api/preview/cover') {
         const controller = new AbortController();
         res.once('close', () => controller.abort());
@@ -538,11 +535,11 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
         try {
           const engine = await engineFor(media.platform);
           controller.signal.throwIfAborted();
-          const result = await preview(media, engine, python, controller.signal, (chunk, carousel, audio, duration) => {
+          const result = await withYoutubeCookies(session, media, () => preview(media, engine, python, controller.signal, (chunk, carousel, audio, duration) => {
             if (res.destroyed) return;
             if (!res.headersSent) res.writeHead(200, headers('video/mp4', carousel, audio, duration));
             res.write(chunk);
-          });
+          }));
           if (!res.destroyed) {
             session.lastPreview = { key, result };
             clearTimeout(session.previewExpiry);
@@ -583,11 +580,11 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
           report('source');
           directory = await fsp.mkdtemp(path.join(os.tmpdir(), 'framedrop-editor-'));
           const transfer = {};
-          const file = await download(media, directory, update => {
+          const file = await withYoutubeCookies(session, media, () => download(media, directory, update => {
             updateTransfer(transfer, update);
             const pct = /\b(\d+(?:\.\d+)?)%/.exec(transfer.progress || '');
             report('source', pct ? Math.min(100, Math.floor(+pct[1])) : null, transfer.etaSeconds);
-          }, engine, controller.signal);
+          }, engine, controller.signal));
           controller.signal.throwIfAborted();
           report('inspect');
           const prepared = await prepareEditorVideo(file, edits, directory, controller.signal, (percent, eta) => report('encode', percent, eta), value.audioCodec);
@@ -640,7 +637,7 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
         const signal = job.controller.signal;
         signal.throwIfAborted();
         const onProgress = update => updateTransfer(job, update);
-        const source = lease?.draft.file || await download(media, directory, onProgress, engines.get(media.platform), signal);
+        const source = lease?.draft.file || await withYoutubeCookies(session, media, () => download(media, directory, onProgress, engines.get(media.platform), signal));
         signal.throwIfAborted();
         job.file = job.edits ? await exportVideo(source, job.edits, onProgress, signal, directory, lease?.draft.prepared) : source;
         if (job.edits && !lease) await fsp.unlink(source);
