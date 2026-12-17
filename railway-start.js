@@ -92,6 +92,12 @@ process.once('SIGTERM', () => shutdown(0));
 process.once('SIGINT', () => shutdown(0));
 
 (async () => {
+  if (process.env.FRAMEDROP_RENDER_MODE === '1') {
+    console.log('Starting FrameDrop on Render without the local YouTube helper. YouTube may restrict requests from hosted servers.');
+    start(process.execPath, [path.join(__dirname, 'server.js')], { cwd: __dirname });
+    return;
+  }
+
   const provider = start(process.execPath, [providerEntry, '--port', '4416', '--host', '127.0.0.1'], { cwd: providerDirectory });
   await waitForProvider(provider);
   console.log('YouTube PO-token provider is ready on 127.0.0.1:4416 (private).');
