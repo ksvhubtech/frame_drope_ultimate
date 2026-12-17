@@ -8,7 +8,7 @@ const path = require('node:path');
 const { spawn, execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { createInterface } = require('node:readline');
-const { randomUUID, randomBytes, createHash, timingSafeEqual } = require('node:crypto');
+const { randomUUID, randomBytes, createHash, timingSafeEqual, createPublicKey, verify: verifySignature } = require('node:crypto');
 const { previewMedia } = require('./media-preview');
 const { readEditOptions, exportVideo, prepareEditorVideo } = require('./video-export');
 const { createDraftStore, sendEditorVideo, clean: cleanEditor } = require('./editor-drafts');
@@ -255,6 +255,7 @@ function updateTransfer(state, update) {
 function createServer({ check = checkTools, download = downloadMedia, preview = previewMedia, cover = previewCover } = {}) {
   const sessions = new Map();
   const engines = new Map();
+  let googleJwksCache = null;
 
   function googleOAuthConfigured() {
     return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET &&
@@ -288,6 +289,74 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
     const a = Buffer.from(String(left || ''));
     const b = Buffer.from(String(right || ''));
     return a.length === b.length && a.length > 0 && timingSafeEqual(a, b);
+  }
+
+  async function verifyGoogleIdToken(idToken, expectedNonce) {
+    const parts = String(idToken || '').split('.');
+    if (parts.length !== 3) throw new Error('Google returned a malformed identity token.');
+    let header;
+    let claims;
+    try {
+      header = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
+      claims = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+    } catch {
+      throw new Error('Google returned an unreadable identity token.');
+    }
+    if (header.alg !== 'RS256' || typeof header.kid !== 'string') {
+      throw new Error('Google used an unsupported identity-token signature.');
+    }
+
+    async function loadGoogleKeys() {
+      const discoveryResponse = await fetch('https://accounts.google.com/.well-known/openid-configuration');
+      if (!discoveryResponse.ok) throw new Error('Could not load Google identity metadata.');
+      const discovery = await discoveryResponse.json();
+      if (discovery.issuer !== 'https://accounts.google.com' ||
+          typeof discovery.jwks_uri !== 'string' ||
+          !discovery.jwks_uri.startsWith('https://www.googleapis.com/')) {
+        throw new Error('Google identity metadata is invalid.');
+      }
+      const keysResponse = await fetch(discovery.jwks_uri);
+      if (!keysResponse.ok) throw new Error('Could not load Google signing keys.');
+      const keySet = await keysResponse.json();
+      if (!Array.isArray(keySet.keys)) throw new Error('Google signing keys are invalid.');
+      const cacheControl = keysResponse.headers.get('cache-control') || '';
+      const maxAge = Number(/(?:^|,)\\s*max-age=(\\d+)/i.exec(cacheControl)?.[1] || 3600);
+      googleJwksCache = {
+        keys: keySet.keys,
+        expiresAt: Date.now() + Math.min(Math.max(maxAge, 60), 21600) * 1000
+      };
+    }
+
+    if (!googleJwksCache || googleJwksCache.expiresAt <= Date.now() ||
+        !googleJwksCache.keys.some(key => key.kid === header.kid)) {
+      await loadGoogleKeys();
+    }
+    const jwk = googleJwksCache.keys.find(key =>
+      key.kid === header.kid && key.kty === 'RSA' && key.use === 'sig' && key.alg === 'RS256'
+    );
+    if (!jwk) throw new Error('Google signing key was not found.');
+    const publicKey = createPublicKey({ key: jwk, format: 'jwk' });
+    const signedContent = Buffer.from(parts[0] + '.' + parts[1]);
+    const signature = Buffer.from(parts[2], 'base64url');
+    if (!verifySignature('RSA-SHA256', signedContent, publicKey, signature)) {
+      throw new Error('Google identity-token signature is invalid.');
+    }
+
+    const audienceValid = claims.aud === process.env.GOOGLE_CLIENT_ID ||
+      (Array.isArray(claims.aud) && claims.aud.includes(process.env.GOOGLE_CLIENT_ID));
+    const issuerValid = ['accounts.google.com', 'https://accounts.google.com'].includes(claims.iss);
+    const issuedAt = Number(claims.iat) * 1000;
+    const expiresAt = Number(claims.exp) * 1000;
+    if (!issuerValid || !audienceValid ||
+        (claims.azp && claims.azp !== process.env.GOOGLE_CLIENT_ID) ||
+        !Number.isFinite(expiresAt) || expiresAt <= Date.now() ||
+        !Number.isFinite(issuedAt) || issuedAt > Date.now() + 10 * 60 * 1000 ||
+        claims.nonce !== expectedNonce ||
+        !['true', true].includes(claims.email_verified) ||
+        !claims.sub || !claims.email) {
+      throw new Error('Google identity verification failed. Please try again.');
+    }
+    return claims;
   }
 
   async function verifyRecaptcha(token, hostname) {
@@ -538,15 +607,7 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
         });
         const tokens = await tokenResponse.json();
         if (!tokenResponse.ok || !tokens.id_token) throw new Error('Google did not return a valid identity token.');
-        const verifyResponse = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' +
-          encodeURIComponent(tokens.id_token));
-        const claims = await verifyResponse.json();
-        const validIssuer = ['accounts.google.com', 'https://accounts.google.com'].includes(claims.iss);
-        if (!verifyResponse.ok || claims.aud !== process.env.GOOGLE_CLIENT_ID || !validIssuer ||
-            Number(claims.exp) * 1000 <= Date.now() || claims.nonce !== session.oauth.nonce ||
-            claims.email_verified !== 'true' || !claims.sub || !claims.email) {
-          throw new Error('Google identity verification failed. Please try again.');
-        }
+        const claims = await verifyGoogleIdToken(tokens.id_token, session.oauth.nonce);
         session.googleUser = {
           sub: String(claims.sub),
           email: String(claims.email).slice(0, 254),
@@ -620,7 +681,7 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'no-store',
-        'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' https://www.google.com https://www.gstatic.com; connect-src 'self' https://www.google.com; media-src 'self' blob:; img-src 'self' blob:; frame-src 'self' https://www.youtube-nocookie.com https://www.google.com https://recaptcha.google.com; base-uri 'none'; frame-ancestors 'none'",
+        'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' https://www.google.com https://www.gstatic.com; connect-src 'self' https://www.google.com; media-src 'self' blob:; img-src 'self' blob: https://www.google.com https://www.gstatic.com; frame-src 'self' https://www.youtube-nocookie.com https://www.google.com https://recaptcha.google.com; base-uri 'none'; frame-ancestors 'none'",
         'X-Content-Type-Options': 'nosniff'
       });
       return fs.createReadStream(path.join(__dirname, 'index.html')).pipe(res);
