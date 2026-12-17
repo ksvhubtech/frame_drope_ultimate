@@ -185,7 +185,7 @@ youtubeDisconnectButton.addEventListener('click', async () => {
     const response = await fetch('/api/youtube-auth', { method: 'DELETE', cache: 'no-store' });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'Could not disconnect YouTube.');
-    youtubeAuthStatus.textContent = 'YouTube disconnected. The uploaded cookie file was deleted.';
+    youtubeAuthStatus.textContent = 'YouTube disconnected. This browser session's authentication was cleared.';
     youtubeDisconnectButton.hidden = true;
     youtubeConnectButton.textContent = 'Upload cookies.txt';
     if (input.value.trim()) schedulePreview(true);
