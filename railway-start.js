@@ -92,7 +92,7 @@ process.once('SIGTERM', () => shutdown(0));
 process.once('SIGINT', () => shutdown(0));
 
 (async () => {
-  const provider = start(process.execPath, [providerEntry, '--port', '4416'], { cwd: providerDirectory });
+  const provider = start(process.execPath, [providerEntry, '--port', '4416', '--host', '127.0.0.1'], { cwd: providerDirectory });
   await waitForProvider(provider);
   console.log('YouTube PO-token provider is ready on 127.0.0.1:4416 (private).');
 
