@@ -103,7 +103,7 @@ async function previewMedia({ platform, url, cookieFile }, engine, python, signa
       String(error.message || '')
     ].join(' ');
     if (!instagram && /sign in to confirm|not a bot|po.?token|botguard|http error 403/i.test(diagnostics)) {
-      throw new Error('YouTube rejected the server preview request with an anti-bot or access check. The automatic token provider is enabled; retry in a little while. Videos that require signing in are not supported.');
+      throw new Error('YouTube blocked FrameDrop's server request with an anti-bot or access check. PO tokens provide playback tokens but do not clear separate bot or account-verification checks. Google sign-in to FrameDrop is not a YouTube sign-in. This video cannot be fetched from this server. Use YouTube's official download options where available, or upload a video file you own or have permission to use.');
     }
     throw new Error(error.killed ? `${provider} took too long to load the preview.`
       : `${provider} did not provide a preview. Check that the link is public and viewable without signing in.`);

@@ -190,8 +190,9 @@ if __name__ == "__main__":
         if any(term in message.lower() for term in (
                 "sign in to confirm", "not a bot", "http error 403", "po token", "botguard")):
             message = (
-                "YouTube rejected this server request with an anti-bot or access check. "
-                "FrameDrop's automatic PO-token provider is enabled; try again later. "
-                "Videos that require account sign-in are not supported."
+                "YouTube blocked FrameDrop's server request with an anti-bot or access check. "
+                "PO tokens provide playback tokens but do not clear separate bot or account-verification checks. "
+                "Google sign-in to FrameDrop is not a YouTube sign-in. This video cannot be fetched from this server. "
+                "Use YouTube's official download options where available, or upload a video file you own or have permission to use."
             )
         sys.exit(message)
