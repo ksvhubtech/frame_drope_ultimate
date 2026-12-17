@@ -219,6 +219,20 @@ select { display: block; width: 100%; height: 34px; margin-top: 6px; padding: 4p
 select:disabled { opacity: .7; }
 .setting-help, .setting-row small, .setting-action small { display: block; color: var(--secondary); font-size: 11px; font-weight: 400; line-height: 16px; }
 .setting-help { margin-top: 6px; }
+.youtube-auth-setting { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.youtube-auth-setting h3 { margin: 0 0 5px; font-size: 12.5px; font-weight: 600; }
+.youtube-auth-copy { margin: 0; color: var(--secondary); font-size: 11px; line-height: 16px; }
+.youtube-signin-link { display: inline-block; margin-top: 7px; color: var(--text); font-size: 11px; text-decoration: underline; text-underline-offset: 3px; }
+.youtube-auth-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+.youtube-auth-actions button { min-height: 34px; padding: 5px 9px; font-size: 11px; }
+#youtube-auth-status { min-height: 16px; overflow-wrap: anywhere; }
+#youtube-disconnect { color: var(--secondary); }
+#youtube-auth-help { margin-top: 8px; }
+#youtube-auth-help summary { grid-template-columns: minmax(0, 1fr) 24px; min-height: 34px; font-size: 11px; }
+#youtube-auth-help .details-content { margin-left: 0; font-size: 10.5px; line-height: 1.5; }
+#youtube-auth-help ol { margin: 6px 0; padding-left: 17px; }
+#youtube-auth-help li + li { margin-top: 5px; }
+#youtube-auth-help .details-content code { overflow-wrap: anywhere; }
 .setting-action { align-items: center; width: 100%; min-height: 50px; padding: 6px 0; border: 0; border-radius: 8px; text-align: left; }
 .setting-action .icon { width: 20px; height: 20px; }
 .setting-action small { overflow-wrap: anywhere; }
