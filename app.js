@@ -43,6 +43,10 @@ const chooseFolder = document.querySelector('#choose-folder');
 const resetFolder = document.querySelector('#reset-folder');
 const folderName = document.querySelector('#folder-name');
 const locationStatus = document.querySelector('#location-status');
+const youtubeConnectButton = document.querySelector('#youtube-connect');
+const youtubeDisconnectButton = document.querySelector('#youtube-disconnect');
+const youtubeCookiesFile = document.querySelector('#youtube-cookies-file');
+const youtubeAuthStatus = document.querySelector('#youtube-auth-status');
 const systemTheme = matchMedia('(prefers-color-scheme: dark)');
 const PREFERENCES_KEY = 'framedrop.preferences.v1';
 let downloading = false;
@@ -122,6 +126,77 @@ function closePanels(restoreFocus = false) {
   setPanel(settingsPanel, settingsButton, false);
   if (restoreFocus) focusButton?.focus();
 }
+
+async function refreshYoutubeAuthStatus() {
+  try {
+    const response = await fetch('/api/youtube-auth', { cache: 'no-store' });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Could not read YouTube connection status.');
+    youtubeAuthStatus.textContent = result.connected
+      ? 'YouTube is connected for this browser session. Cookies are stored temporarily on the server.'
+      : 'Not connected. Public videos may still work without connecting.';
+    youtubeConnectButton.textContent = result.connected ? 'Replace cookies.txt' : 'Upload cookies.txt';
+    youtubeDisconnectButton.hidden = !result.connected;
+  } catch (error) {
+    youtubeAuthStatus.textContent = error.message || 'Could not read YouTube connection status.';
+  }
+}
+
+youtubeConnectButton.addEventListener('click', () => youtubeCookiesFile.click());
+
+youtubeCookiesFile.addEventListener('change', async () => {
+  const file = youtubeCookiesFile.files?.[0];
+  if (!file) return;
+  if (!file.name.toLowerCase().endsWith('.txt') || file.size > 512 * 1024) {
+    youtubeAuthStatus.textContent = 'Choose a .txt cookies export smaller than 512 KB.';
+    youtubeCookiesFile.value = '';
+    return;
+  }
+  youtubeConnectButton.disabled = true;
+  youtubeDisconnectButton.disabled = true;
+  youtubeAuthStatus.textContent = 'Connecting your YouTube session…';
+  try {
+    const content = await file.text();
+    const response = await fetch('/api/youtube-auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: content,
+      cache: 'no-store'
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Could not connect YouTube.');
+    youtubeAuthStatus.textContent = 'YouTube connected for this browser. Try your video again.';
+    youtubeDisconnectButton.hidden = false;
+    youtubeConnectButton.textContent = 'Replace cookies.txt';
+    if (input.value.trim()) schedulePreview(true);
+  } catch (error) {
+    youtubeAuthStatus.textContent = error.message || 'Could not connect YouTube.';
+  } finally {
+    youtubeConnectButton.disabled = false;
+    youtubeDisconnectButton.disabled = false;
+    youtubeCookiesFile.value = '';
+  }
+});
+
+youtubeDisconnectButton.addEventListener('click', async () => {
+  youtubeDisconnectButton.disabled = true;
+  youtubeAuthStatus.textContent = 'Disconnecting YouTube…';
+  try {
+    const response = await fetch('/api/youtube-auth', { method: 'DELETE', cache: 'no-store' });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Could not disconnect YouTube.');
+    youtubeAuthStatus.textContent = 'YouTube disconnected. The uploaded cookie file was deleted.';
+    youtubeDisconnectButton.hidden = true;
+    youtubeConnectButton.textContent = 'Upload cookies.txt';
+    if (input.value.trim()) schedulePreview(true);
+  } catch (error) {
+    youtubeAuthStatus.textContent = error.message || 'Could not disconnect YouTube.';
+  } finally {
+    youtubeDisconnectButton.disabled = false;
+  }
+});
+
+void refreshYoutubeAuthStatus();
 
 themeButton.addEventListener('click', () => setPanel(themeMenu, themeButton, themeMenu.hidden, true));
 settingsButton.addEventListener('click', () => setPanel(settingsPanel, settingsButton, settingsPanel.hidden, true));
