@@ -8,7 +8,7 @@ const path = require('node:path');
 const { spawn, execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { createInterface } = require('node:readline');
-const { randomUUID, randomBytes } = require('node:crypto');
+const { randomUUID, randomBytes, createHash, timingSafeEqual } = require('node:crypto');
 const { previewMedia } = require('./media-preview');
 const { readEditOptions, exportVideo, prepareEditorVideo } = require('./video-export');
 const { createDraftStore, sendEditorVideo, clean: cleanEditor } = require('./editor-drafts');
@@ -255,9 +255,61 @@ function updateTransfer(state, update) {
 function createServer({ check = checkTools, download = downloadMedia, preview = previewMedia, cover = previewCover } = {}) {
   const sessions = new Map();
   const engines = new Map();
+
+  function googleOAuthConfigured() {
+    return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET &&
+      process.env.GOOGLE_CALLBACK_URL);
+  }
+
+  function rotateSession(session, req, res) {
+    sessions.delete(session.id);
+    session.id = randomBytes(32).toString('hex');
+    sessions.set(session.id, session);
+    const forwardedProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+    const secure = forwardedProto === 'https' || process.env.NODE_ENV === 'production' || Boolean(req.socket.encrypted);
+    res.setHeader('Set-Cookie', SESSION_COOKIE + '=' + session.id +
+      '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + Math.floor(SESSION_TTL_MS / 1000) +
+      (secure ? '; Secure' : ''));
+    touchSession(session);
+  }
+
+  async function readSmallForm(req, limit = 8192) {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > limit) throw new Error('Request is too large.');
+      chunks.push(chunk);
+    }
+    return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
+  }
+
+  function sameSecret(left, right) {
+    const a = Buffer.from(String(left || ''));
+    const b = Buffer.from(String(right || ''));
+    return a.length === b.length && a.length > 0 && timingSafeEqual(a, b);
+  }
+
+  async function verifyRecaptcha(token, hostname) {
+    const siteKey = process.env.RECAPTCHA_SITE_KEY;
+    const secret = process.env.RECAPTCHA_SECRET_KEY;
+    if (!siteKey && !secret) return true;
+    if (!siteKey || !secret || !token) return false;
+    const body = new URLSearchParams({ secret, response: token });
+    const response = await fetch('https://www.google.com/recaptcha/api/siteverify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body
+    });
+    if (!response.ok) return false;
+    const result = await response.json();
+    return result.success === true && (!result.hostname || result.hostname === hostname);
+  }
   function createSession(id) {
     const session = {
       id,
+      googleUser: undefined,
+      oauth: undefined,
       jobs: new Map(),
       drafts: createDraftStore(RETENTION_MS),
       draftKey: (media, edits) => JSON.stringify([media.url, edits.aspectRatio, edits.clip || null]),
@@ -418,6 +470,108 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
     // An unpredictable HttpOnly cookie isolates each browser's jobs, files, previews and drafts.
     const session = getSession(req, res);
 
+    if (req.method === 'GET' && pathname === '/api/auth/me') {
+      return json(res, 200, {
+        enabled: googleOAuthConfigured(),
+        recaptchaSiteKey: process.env.RECAPTCHA_SITE_KEY && process.env.RECAPTCHA_SECRET_KEY
+          ? process.env.RECAPTCHA_SITE_KEY : null,
+        user: session.googleUser ? {
+          name: session.googleUser.name,
+          email: session.googleUser.email,
+          picture: session.googleUser.picture
+        } : null
+      });
+    }
+
+    if (req.method === 'POST' && pathname === '/auth/google') {
+      if (!googleOAuthConfigured()) return json(res, 503, { error: 'Google Sign-In is not configured yet.' });
+      try {
+        const form = await readSmallForm(req);
+        const captchaConfigured = Boolean(process.env.RECAPTCHA_SITE_KEY && process.env.RECAPTCHA_SECRET_KEY);
+        if (captchaConfigured && !(await verifyRecaptcha(form.get('recaptchaToken'), hostUrl.hostname))) {
+          return json(res, 403, { error: 'Complete the reCAPTCHA checkbox and try again.' });
+        }
+        const state = randomBytes(32).toString('hex');
+        const nonce = randomBytes(32).toString('hex');
+        const verifier = randomBytes(32).toString('base64url');
+        const challenge = createHash('sha256').update(verifier).digest('base64url');
+        session.oauth = { state, nonce, verifier, createdAt: Date.now() };
+        const authorization = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+        authorization.search = new URLSearchParams({
+          client_id: process.env.GOOGLE_CLIENT_ID,
+          redirect_uri: process.env.GOOGLE_CALLBACK_URL,
+          response_type: 'code',
+          scope: 'openid email profile',
+          state,
+          nonce,
+          code_challenge: challenge,
+          code_challenge_method: 'S256',
+          prompt: 'select_account'
+        }).toString();
+        return json(res, 200, { url: authorization.toString() });
+      } catch (error) {
+        return json(res, 400, { error: error.message || 'Could not start Google Sign-In.' });
+      }
+    }
+
+    if (req.method === 'GET' && pathname === '/auth/google/callback') {
+      const query = new URL(req.url, 'https://localhost').searchParams;
+      if (!googleOAuthConfigured() || query.has('error') || !query.get('code') ||
+          !session.oauth || Date.now() - session.oauth.createdAt > 10 * 60 * 1000 ||
+          !sameSecret(query.get('state'), session.oauth.state)) {
+        session.oauth = undefined;
+        res.writeHead(302, { Location: '/?auth_error=signin_failed', 'Cache-Control': 'no-store' }).end();
+        return;
+      }
+      try {
+        const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            code: query.get('code'),
+            client_id: process.env.GOOGLE_CLIENT_ID,
+            client_secret: process.env.GOOGLE_CLIENT_SECRET,
+            redirect_uri: process.env.GOOGLE_CALLBACK_URL,
+            grant_type: 'authorization_code',
+            code_verifier: session.oauth.verifier
+          })
+        });
+        const tokens = await tokenResponse.json();
+        if (!tokenResponse.ok || !tokens.id_token) throw new Error('Google did not return a valid identity token.');
+        const verifyResponse = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' +
+          encodeURIComponent(tokens.id_token));
+        const claims = await verifyResponse.json();
+        const validIssuer = ['accounts.google.com', 'https://accounts.google.com'].includes(claims.iss);
+        if (!verifyResponse.ok || claims.aud !== process.env.GOOGLE_CLIENT_ID || !validIssuer ||
+            Number(claims.exp) * 1000 <= Date.now() || claims.nonce !== session.oauth.nonce ||
+            claims.email_verified !== 'true' || !claims.sub || !claims.email) {
+          throw new Error('Google identity verification failed. Please try again.');
+        }
+        session.googleUser = {
+          sub: String(claims.sub),
+          email: String(claims.email).slice(0, 254),
+          name: String(claims.name || claims.given_name || 'Google user').slice(0, 100),
+          picture: typeof claims.picture === 'string' && claims.picture.startsWith('https://')
+            ? claims.picture.slice(0, 2048) : null
+        };
+        session.oauth = undefined;
+        rotateSession(session, req, res);
+        res.writeHead(302, { Location: '/', 'Cache-Control': 'no-store' }).end();
+      } catch (error) {
+        session.oauth = undefined;
+        console.warn('Google sign-in failed:', error.message);
+        res.writeHead(302, { Location: '/?auth_error=signin_failed', 'Cache-Control': 'no-store' }).end();
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && pathname === '/auth/logout') {
+      session.googleUser = undefined;
+      session.oauth = undefined;
+      rotateSession(session, req, res);
+      return json(res, 200, { signedOut: true });
+    }
+
     if (req.method === 'GET' && pathname === '/api/youtube-auth') {
       return json(res, 200, {
         connected: Boolean(session.youtubeCookies),
@@ -466,7 +620,7 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'no-store',
-        'Content-Security-Policy': "default-src 'self'; style-src 'self'; script-src 'self'; media-src 'self' blob:; img-src 'self' blob:; frame-src 'self' https://www.youtube-nocookie.com; base-uri 'none'; frame-ancestors 'none'",
+        'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' https://www.google.com https://www.gstatic.com; connect-src 'self' https://www.google.com; media-src 'self' blob:; img-src 'self' blob:; frame-src 'self' https://www.youtube-nocookie.com https://www.google.com https://recaptcha.google.com; base-uri 'none'; frame-ancestors 'none'",
         'X-Content-Type-Options': 'nosniff'
       });
       return fs.createReadStream(path.join(__dirname, 'index.html')).pipe(res);
@@ -478,6 +632,10 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
         'X-Content-Type-Options': 'nosniff'
       });
       return fs.createReadStream(path.join(__dirname, pathname.slice(1))).pipe(res);
+    }
+
+    if (googleOAuthConfigured() && !session.googleUser && pathname.startsWith('/api/')) {
+      return json(res, 401, { error: 'Sign in with Google to use FrameDrop.' });
     }
     const editorPath = /^\/api\/editor\/([0-9a-f-]{36})(\/video)?$/.exec(pathname);
     if (editorPath && req.method === 'DELETE' && !editorPath[2]) {

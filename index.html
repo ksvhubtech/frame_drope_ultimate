@@ -11,6 +11,23 @@
   <script src="/app.js" defer></script>
 </head>
 <body>
+  <section id="auth-gate" class="auth-gate" role="dialog" aria-modal="true" aria-labelledby="auth-title">
+    <div class="auth-card">
+      <div class="auth-brand"><span class="auth-logo" aria-hidden="true">F</span><span>FrameDrop</span></div>
+      <p class="auth-eyebrow">YOUR VIDEO WORKSPACE</p>
+      <h2 id="auth-title">Welcome back</h2>
+      <p class="auth-copy">Sign in with Google to continue to FrameDrop.</p>
+      <form id="auth-form">
+        <div id="recaptcha-container" class="recaptcha-container" hidden></div>
+        <button id="google-signin" class="google-signin" type="submit">
+          <span class="google-g" aria-hidden="true">G</span>
+          <span>Continue with Google</span>
+        </button>
+      </form>
+      <p id="auth-message" class="auth-message" role="status" aria-live="polite">Secure sign-in. FrameDrop never asks for your Google password.</p>
+      <p class="auth-disclaimer">Google Sign-In authenticates your FrameDrop account only. YouTube may still require separate verification for some videos.</p>
+    </div>
+  </section>
   <svg class="svg-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
     <defs>
       <symbol id="icon-logo" viewBox="0 0 32 32">
@@ -92,6 +109,8 @@
   <header class="site-header">
     <h1 class="brand"><svg class="icon brand-mark" aria-hidden="true"><use href="#icon-logo"/></svg><span>FrameDrop</span></h1>
     <nav class="toolbar" aria-label="Appearance and settings">
+      <span id="account-name" class="account-name" hidden></span>
+      <button id="account-signout" class="account-signout" type="button" hidden>Sign out</button>
       <button id="theme-button" class="icon-button" type="button" aria-label="Theme" aria-haspopup="menu" aria-expanded="false" aria-controls="theme-menu">
         <svg class="icon" aria-hidden="true"><use id="theme-icon" href="#icon-system"/></svg>
       </button>
@@ -133,28 +152,10 @@
         <p id="quality-help" class="setting-help">Automatic only. This server does not support resolution limits.</p>
       </div>
     </div>
-    <section class="youtube-auth-setting" aria-labelledby="youtube-auth-title">
-      <h3 id="youtube-auth-title">Connect YouTube</h3>
-      <p class="youtube-auth-copy">Some videos require a signed-in YouTube session. Sign in on YouTube, then connect a Netscape-format cookies.txt file. FrameDrop never asks for your Google password.</p>
-      <a class="youtube-signin-link" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer">Open YouTube sign-in</a>
-      <div class="youtube-auth-actions">
-        <button id="youtube-connect" type="button">Upload cookies.txt</button>
-        <button id="youtube-disconnect" type="button" hidden>Disconnect</button>
-        <input id="youtube-cookies-file" type="file" accept=".txt,text/plain" hidden>
-      </div>
-      <p id="youtube-auth-status" class="setting-help" role="status" aria-live="polite">Checking connection…</p>
-      <details id="youtube-auth-help">
-        <summary><span>How to connect securely</span><svg class="icon chevron" aria-hidden="true"><use href="#icon-chevron"/></svg></summary>
-        <div class="details-content">
-          <ol>
-            <li>Open one private/incognito browser window, sign in to your own YouTube account, and complete any “I’m not a robot” check on youtube.com.</li>
-            <li>In that same private window and tab, visit <a href="https://www.youtube.com/robots.txt" target="_blank" rel="noopener noreferrer">youtube.com/robots.txt</a>. Export only the <code>youtube.com</code> cookies in Netscape <code>cookies.txt</code> format using a trusted local exporter. Follow the <a href="https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies" target="_blank" rel="noopener noreferrer">official yt-dlp cookie guidance</a>, then close the private window.</li>
-            <li>Choose <strong>Upload cookies.txt</strong> here. The file is stored temporarily for this browser session, is not shown to other users, and is deleted when you disconnect or this session expires.</li>
-          </ol>
-          <p>Never send your cookies file to anyone. It contains a login session, so treat it like a password. YouTube OAuth sign-in is not supported by yt-dlp; cookies are the supported method. yt-dlp warns that automated use of a signed-in account can lead to temporary or permanent account restrictions. Connect only when necessary and keep request rates modest.</p>
-          <p>A checkbox on FrameDrop cannot complete YouTube’s own bot verification. If YouTube asks for a CAPTCHA, complete it on youtube.com before exporting the cookies.</p>
-        </div>
-      </details>
+    <section class="account-setting" aria-label="Account">
+      <h3>FrameDrop account</h3>
+      <p class="youtube-auth-copy">Your Google account signs you into FrameDrop. It does not sign you into YouTube or bypass YouTube’s verification checks.</p>
+      <p class="setting-help">Use Sign out in the top bar to end this browser session.</p>
     </section>
     <button id="choose-folder" type="button" class="setting-action">
       <svg class="icon" aria-hidden="true"><use href="#icon-folder"/></svg>

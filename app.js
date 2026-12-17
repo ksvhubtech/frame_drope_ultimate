@@ -43,11 +43,116 @@ const chooseFolder = document.querySelector('#choose-folder');
 const resetFolder = document.querySelector('#reset-folder');
 const folderName = document.querySelector('#folder-name');
 const locationStatus = document.querySelector('#location-status');
-const youtubeConnectButton = document.querySelector('#youtube-connect');
-const youtubeDisconnectButton = document.querySelector('#youtube-disconnect');
-const youtubeCookiesFile = document.querySelector('#youtube-cookies-file');
-const youtubeAuthStatus = document.querySelector('#youtube-auth-status');
 const systemTheme = matchMedia('(prefers-color-scheme: dark)');
+
+const authGate = document.querySelector('#auth-gate');
+const authForm = document.querySelector('#auth-form');
+const authButton = document.querySelector('#google-signin');
+const authMessage = document.querySelector('#auth-message');
+const recaptchaContainer = document.querySelector('#recaptcha-container');
+const accountName = document.querySelector('#account-name');
+const accountSignout = document.querySelector('#account-signout');
+let recaptchaWidget = null;
+
+function setAuthMessage(value, isError = false) {
+  authMessage.textContent = value;
+  authMessage.dataset.kind = isError ? 'error' : '';
+}
+
+function loadRecaptcha(siteKey) {
+  return new Promise((resolve, reject) => {
+    if (!siteKey) return resolve();
+    if (window.grecaptcha?.render) {
+      recaptchaWidget = window.grecaptcha.render(recaptchaContainer, { sitekey: siteKey });
+      return resolve();
+    }
+    window.onFrameDropRecaptchaReady = () => {
+      try {
+        recaptchaWidget = window.grecaptcha.render(recaptchaContainer, { sitekey: siteKey });
+        resolve();
+      } catch (error) { reject(error); }
+    };
+    const script = document.createElement('script');
+    script.src = 'https://www.google.com/recaptcha/api.js?onload=onFrameDropRecaptchaReady&render=explicit';
+    script.async = true;
+    script.defer = true;
+    script.onerror = () => reject(new Error('Could not load reCAPTCHA. Check your connection and retry.'));
+    document.head.append(script);
+  });
+}
+
+async function initializeAccountAuth() {
+  try {
+    const response = await fetch('/api/auth/me', { cache: 'no-store' });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Could not check your account.');
+    if (!result.enabled) {
+      authGate.hidden = false;
+      authButton.hidden = true;
+      setAuthMessage('Google Sign-In is not configured on this server. Add the Google OAuth variables in Railway.', true);
+      return;
+    }
+    if (!result.user) {
+      authGate.hidden = false;
+      accountSignout.hidden = true;
+      if (new URLSearchParams(location.search).get('auth_error') === 'signin_failed') {
+        setAuthMessage('Google sign-in could not be completed. Please try again.', true);
+      }
+      if (result.recaptchaSiteKey) {
+        recaptchaContainer.hidden = false;
+        try { await loadRecaptcha(result.recaptchaSiteKey); }
+        catch (error) { authButton.disabled = true; setAuthMessage(error.message, true); }
+      }
+      return;
+    }
+    authGate.hidden = true;
+    accountName.textContent = result.user.name || result.user.email;
+    accountName.hidden = false;
+    accountSignout.hidden = false;
+  } catch (error) {
+    authGate.hidden = false;
+    authButton.disabled = true;
+    setAuthMessage(error.message || 'Could not connect to the sign-in service.', true);
+  }
+}
+
+authForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  authButton.disabled = true;
+  setAuthMessage('Connecting to Google…');
+  try {
+    const token = recaptchaWidget === null ? '' : window.grecaptcha.getResponse(recaptchaWidget);
+    if (!recaptchaContainer.hidden && !token) throw new Error('Complete the “I’m not a robot” checkbox first.');
+    const response = await fetch('/auth/google', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ recaptchaToken: token }),
+      cache: 'no-store'
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Could not start Google Sign-In.');
+    location.assign(result.url);
+  } catch (error) {
+    setAuthMessage(error.message || 'Could not start Google Sign-In.', true);
+    if (recaptchaWidget !== null) window.grecaptcha.reset(recaptchaWidget);
+    authButton.disabled = false;
+  }
+});
+
+accountSignout.addEventListener('click', async () => {
+  accountSignout.disabled = true;
+  try {
+    const response = await fetch('/auth/logout', { method: 'POST', cache: 'no-store' });
+    if (!response.ok) throw new Error('Could not sign out.');
+    location.assign('/');
+  } catch (error) {
+    accountSignout.disabled = false;
+    setAuthMessage(error.message || 'Could not sign out.', true);
+  }
+});
+
+void initializeAccountAuth();
+
 const PREFERENCES_KEY = 'framedrop.preferences.v1';
 let downloading = false;
 let serverDownloading = false;
@@ -126,77 +231,6 @@ function closePanels(restoreFocus = false) {
   setPanel(settingsPanel, settingsButton, false);
   if (restoreFocus) focusButton?.focus();
 }
-
-async function refreshYoutubeAuthStatus() {
-  try {
-    const response = await fetch('/api/youtube-auth', { cache: 'no-store' });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Could not read YouTube connection status.');
-    youtubeAuthStatus.textContent = result.connected
-      ? 'YouTube is connected for this browser session. Cookies stay in private server memory until you disconnect, the session expires, or Railway restarts.'
-      : 'Not connected. Public videos may still work without connecting.';
-    youtubeConnectButton.textContent = result.connected ? 'Replace cookies.txt' : 'Upload cookies.txt';
-    youtubeDisconnectButton.hidden = !result.connected;
-  } catch (error) {
-    youtubeAuthStatus.textContent = error.message || 'Could not read YouTube connection status.';
-  }
-}
-
-youtubeConnectButton.addEventListener('click', () => youtubeCookiesFile.click());
-
-youtubeCookiesFile.addEventListener('change', async () => {
-  const file = youtubeCookiesFile.files?.[0];
-  if (!file) return;
-  if (!file.name.toLowerCase().endsWith('.txt') || file.size > 512 * 1024) {
-    youtubeAuthStatus.textContent = 'Choose a .txt cookies export smaller than 512 KB.';
-    youtubeCookiesFile.value = '';
-    return;
-  }
-  youtubeConnectButton.disabled = true;
-  youtubeDisconnectButton.disabled = true;
-  youtubeAuthStatus.textContent = 'Connecting your YouTube session…';
-  try {
-    const content = await file.text();
-    const response = await fetch('/api/youtube-auth', {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain' },
-      body: content,
-      cache: 'no-store'
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Could not connect YouTube.');
-    youtubeAuthStatus.textContent = 'YouTube connected for this browser. Try your video again.';
-    youtubeDisconnectButton.hidden = false;
-    youtubeConnectButton.textContent = 'Replace cookies.txt';
-    if (input.value.trim()) schedulePreview(true);
-  } catch (error) {
-    youtubeAuthStatus.textContent = error.message || 'Could not connect YouTube.';
-  } finally {
-    youtubeConnectButton.disabled = false;
-    youtubeDisconnectButton.disabled = false;
-    youtubeCookiesFile.value = '';
-  }
-});
-
-youtubeDisconnectButton.addEventListener('click', async () => {
-  youtubeDisconnectButton.disabled = true;
-  youtubeAuthStatus.textContent = 'Disconnecting YouTube…';
-  try {
-    const response = await fetch('/api/youtube-auth', { method: 'DELETE', cache: 'no-store' });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Could not disconnect YouTube.');
-    youtubeAuthStatus.textContent = "YouTube disconnected. This browser session's authentication was cleared.";
-    youtubeDisconnectButton.hidden = true;
-    youtubeConnectButton.textContent = 'Upload cookies.txt';
-    if (input.value.trim()) schedulePreview(true);
-  } catch (error) {
-    youtubeAuthStatus.textContent = error.message || 'Could not disconnect YouTube.';
-  } finally {
-    youtubeDisconnectButton.disabled = false;
-  }
-});
-
-void refreshYoutubeAuthStatus();
 
 themeButton.addEventListener('click', () => setPanel(themeMenu, themeButton, themeMenu.hidden, true));
 settingsButton.addEventListener('click', () => setPanel(settingsPanel, settingsButton, settingsPanel.hidden, true));
