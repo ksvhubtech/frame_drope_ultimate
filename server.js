@@ -130,6 +130,7 @@ function downloadMedia({ platform, url }, directory, onProgress, engine, signal)
       '--print', 'before_dl:FD_DETAILS %(.{title})j',
       ...(process.platform === 'win32' ? ['--compat-options', 'no-certifi'] : []),
       '--js-runtimes', `node:${process.execPath}`,
+      '--extractor-args', 'youtube:player_client=mweb',
       '--no-simulate', '--windows-filenames',
       '-f', 'bestvideo*+bestaudio/best',
       '--merge-output-format', 'mkv',
