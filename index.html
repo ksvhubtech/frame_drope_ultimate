@@ -147,8 +147,8 @@
         <summary><span>How to connect securely</span><svg class="icon chevron" aria-hidden="true"><use href="#icon-chevron"/></svg></summary>
         <div class="details-content">
           <ol>
-            <li>Open YouTube in a private/incognito browser window and sign in to your own account. Complete any YouTube “I’m not a robot” check on YouTube itself.</li>
-            <li>Export YouTube cookies in Netscape <code>cookies.txt</code> format. Follow the <a href="https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies" target="_blank" rel="noopener noreferrer">yt-dlp cookie export guidance</a>.</li>
+            <li>Open one private/incognito browser window, sign in to your own YouTube account, and complete any “I’m not a robot” check on youtube.com.</li>
+            <li>In that same private window and tab, visit <a href="https://www.youtube.com/robots.txt" target="_blank" rel="noopener noreferrer">youtube.com/robots.txt</a>. Export only the <code>youtube.com</code> cookies in Netscape <code>cookies.txt</code> format using a trusted local exporter. Follow the <a href="https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies" target="_blank" rel="noopener noreferrer">official yt-dlp cookie guidance</a>, then close the private window.</li>
             <li>Choose <strong>Upload cookies.txt</strong> here. The file is stored temporarily for this browser session, is not shown to other users, and is deleted when you disconnect or this session expires.</li>
           </ol>
           <p>Never send your cookies file to anyone. It contains a login session, so treat it like a password. YouTube OAuth sign-in is not supported by yt-dlp; cookies are the supported method.</p>
