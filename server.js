@@ -405,7 +405,8 @@ function createServer({ check = checkTools, download = downloadMedia, preview = 
         const originUrl = new URL(origin);
         if (
           !['http:', 'https:'].includes(originUrl.protocol) ||
-          originUrl.hostname.toLowerCase() !== hostUrl.hostname.toLowerCase()
+          originUrl.hostname.toLowerCase() !== hostUrl.hostname.toLowerCase() ||
+          originUrl.host.toLowerCase() !== host.toLowerCase()
         ) {
           return json(res, 403, { error: 'Invalid origin.' });
         }
