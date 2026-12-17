@@ -69,19 +69,19 @@ function validateYoutubeCookies(content) {
 
   let youtubeCookies = 0;
   let cookieRows = 0;
-  for (const rawLine of content.split(/\\r?\\n/)) {
-    if (!rawLine || rawLine.startsWith('#') && !rawLine.startsWith('#HttpOnly_')) continue;
+  for (const rawLine of content.replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    if (!rawLine || (rawLine.startsWith('#') && !rawLine.startsWith('#HttpOnly_'))) continue;
     const line = rawLine.startsWith('#HttpOnly_') ? rawLine.slice('#HttpOnly_'.length) : rawLine;
-    const fields = line.split('\\t');
+    const fields = line.split('\t');
     if (fields.length !== 7) throw new Error('The file is not a valid Netscape cookies.txt export.');
-    const domain = fields[0].replace(/^\\./, '').toLowerCase();
+    const domain = fields[0].replace(/^\./, '').toLowerCase();
     const allowed = domain === 'youtube.com' || domain.endsWith('.youtube.com') ||
       domain === 'google.com' || domain.endsWith('.google.com') ||
       domain === 'googlevideo.com' || domain.endsWith('.googlevideo.com');
     if (!allowed) throw new Error('Only Google and YouTube cookies are accepted. Export cookies for YouTube only.');
     if (!/^(TRUE|FALSE)$/i.test(fields[1]) || !fields[2].startsWith('/') ||
-        !/^(TRUE|FALSE)$/i.test(fields[3]) || !/^\\d+$/.test(fields[4]) ||
-        !/^[^\\s\\t]+$/.test(fields[5]) || /[\\r\\n\\t]/.test(fields[6])) {
+        !/^(TRUE|FALSE)$/i.test(fields[3]) || !/^\d+$/.test(fields[4]) ||
+        !/^[^\s\t]+$/.test(fields[5]) || /[\r\n\t]/.test(fields[6])) {
       throw new Error('The file contains an invalid cookie row. Export it again in Netscape cookies.txt format.');
     }
     cookieRows++;
@@ -91,7 +91,7 @@ function validateYoutubeCookies(content) {
   if (!cookieRows || !youtubeCookies) {
     throw new Error('No YouTube cookies were found. Export cookies from a signed-in YouTube session.');
   }
-  return content.endsWith('\\n') ? content : content + '\\n';
+  return content.endsWith('\n') ? content : content + '\n';
 }
 
 async function previewCover(media, signal) {
