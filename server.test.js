@@ -22,22 +22,34 @@ function browserClient(base) {
   };
 }
 
-test('keeps YouTube cookies private to one browser and deletes the temporary cookie file after preview', async t => {
-  let observedCookieFile;
-  let observedCookieText;
-  let observedMode;
+test('keeps YouTube cookies private to one browser and deletes temporary cookie files after preview and download', async t => {
+  let previewCookieFile;
+  let previewCookieText;
+  let previewMode;
+  let downloadCookieFile;
+  let downloadCookieText;
+  let downloadMode;
   const server = createServer({
     check() { return 'python'; },
     async preview(media) {
-      observedCookieFile = media.cookieFile;
-      assert.ok(observedCookieFile, 'connected session should receive a short-lived cookie file');
-      observedCookieText = await fs.readFile(observedCookieFile, 'utf8');
-      observedMode = (await fs.stat(observedCookieFile)).mode & 0o777;
+      previewCookieFile = media.cookieFile;
+      assert.ok(previewCookieFile, 'connected session should receive a short-lived preview cookie file');
+      previewCookieText = await fs.readFile(previewCookieFile, 'utf8');
+      previewMode = (await fs.stat(previewCookieFile)).mode & 0o777;
       return { type: 'video/mp4', data: Buffer.from('private-preview'), carousel: false, audio: false, duration: 1 };
+    },
+    async download(media, directory) {
+      downloadCookieFile = media.cookieFile;
+      assert.ok(downloadCookieFile, 'connected session should receive a short-lived download cookie file');
+      downloadCookieText = await fs.readFile(downloadCookieFile, 'utf8');
+      downloadMode = (await fs.stat(downloadCookieFile)).mode & 0o777;
+      const file = path.join(directory, 'cookie-test.mkv');
+      await fs.writeFile(file, 'private-download');
+      return file;
     }
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const base = `http://127.0.0.1:${server.address().port}`;
+  const base = 'http://127.0.0.1:' + server.address().port;
   const browserA = browserClient(base);
   const browserB = browserClient(base);
   t.after(() => new Promise(resolve => server.close(resolve)));
@@ -72,9 +84,27 @@ test('keeps YouTube cookies private to one browser and deletes the temporary coo
   });
   assert.equal(previewResponse.status, 200);
   assert.equal(await previewResponse.text(), 'private-preview');
-  assert.equal(observedCookieText, cookieText);
-  assert.equal(observedMode, 0o600);
-  await assert.rejects(fs.stat(observedCookieFile), error => error.code === 'ENOENT');
+  assert.equal(previewCookieText, cookieText);
+  assert.equal(previewMode, 0o600);
+  await assert.rejects(fs.stat(previewCookieFile), error => error.code === 'ENOENT');
+
+  const start = await browserA('/api/download', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: video })
+  });
+  assert.equal(start.status, 202);
+  const { id } = await start.json();
+  let job;
+  for (let i = 0; i < 50; i++) {
+    job = await (await browserA('/api/download/' + id)).json();
+    if (job.status === 'ready' || job.status === 'error') break;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  assert.equal(job.status, 'ready');
+  assert.equal(downloadCookieText, cookieText);
+  assert.equal(downloadMode, 0o600);
+  await assert.rejects(fs.stat(downloadCookieFile), error => error.code === 'ENOENT');
 
   const disconnected = await browserA('/api/youtube-auth', { method: 'DELETE' });
   assert.equal(disconnected.status, 200);
