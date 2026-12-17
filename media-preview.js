@@ -84,7 +84,9 @@ async function previewMedia({ platform, url }, engine, python, signal, onVideoCh
     ...(engine === 'python' ? ['-m', 'yt_dlp'] : []),
     '--ignore-config', '--no-playlist', '--no-warnings', '--socket-timeout', '12', '--extractor-retries', '0',
     ...(process.platform === 'win32' ? ['--compat-options', 'no-certifi'] : []),
-    '--js-runtimes', `node:${process.execPath}`, '-f', 'bv[protocol=https]+ba[protocol=https]/b[protocol=https]/bv*[protocol=https]',
+    '--js-runtimes', `node:${process.execPath}`,
+    '--extractor-args', 'youtube:player_client=mweb',
+    '-f', 'bv[protocol=https]+ba[protocol=https]/b[protocol=https]/bv*[protocol=https]',
     '-S', 'res:1080,hdr:sdr', '--simulate', '--print', '%(.{url,http_headers,is_live,duration,heatmap,acodec,requested_formats})j', '--', url
   ];
   let source;
@@ -94,6 +96,13 @@ async function previewMedia({ platform, url }, engine, python, signal, onVideoCh
   } catch (error) {
     signal.throwIfAborted();
     const provider = instagram ? 'Instagram' : 'YouTube';
+    const diagnostics = [
+      Buffer.isBuffer(error.stderr) ? error.stderr.toString('utf8') : String(error.stderr || ''),
+      String(error.message || '')
+    ].join(' ');
+    if (!instagram && /sign in to confirm|not a bot|po.?token|botguard|http error 403/i.test(diagnostics)) {
+      throw new Error('YouTube rejected the server preview request with an anti-bot or access check. The automatic token provider is enabled; retry in a little while. Videos that require signing in are not supported.');
+    }
     throw new Error(error.killed ? `${provider} took too long to load the preview.`
       : `${provider} did not provide a preview. Check that the link is public and viewable without signing in.`);
   }
