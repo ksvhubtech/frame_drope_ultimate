@@ -133,7 +133,7 @@ async function refreshYoutubeAuthStatus() {
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'Could not read YouTube connection status.');
     youtubeAuthStatus.textContent = result.connected
-      ? 'YouTube is connected for this browser session. Cookies are stored temporarily on the server.'
+      ? 'YouTube is connected for this browser session. Cookies stay in private server memory until you disconnect, the session expires, or Railway restarts.'
       : 'Not connected. Public videos may still work without connecting.';
     youtubeConnectButton.textContent = result.connected ? 'Replace cookies.txt' : 'Upload cookies.txt';
     youtubeDisconnectButton.hidden = !result.connected;
