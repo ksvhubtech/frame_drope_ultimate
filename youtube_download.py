@@ -115,7 +115,7 @@ def fetch_pair(info, tracks, output, options, report, refresh, detail=details):
     return output
 
 
-def download_video(url, directory, node, report=progress, detail=details):
+def download_video(url, directory, node, report=progress, detail=details, cookie_file=None):
     options = {
         "format": "bestvideo*+bestaudio/best", "merge_output_format": "mkv",
         "extractor_args": {"youtube": {"player_client": ["mweb"]}},
@@ -127,6 +127,9 @@ def download_video(url, directory, node, report=progress, detail=details):
         "concurrent_fragment_downloads": 4, "socket_timeout": 30,
         "retries": 1, "fragment_retries": 1, "skip_unavailable_fragments": False,
     }
+    if cookie_file:
+        options["cookiefile"] = str(cookie_file)
+
     with YoutubeDL(dict(options)) as downloader:
         info = downloader.extract_info(url, download=False)
         detail(title=info.get("title"))
@@ -178,7 +181,10 @@ def download_video(url, directory, node, report=progress, detail=details):
 
 if __name__ == "__main__":
     try:
-        print(json.dumps(str(download_video(sys.argv[1], Path(sys.argv[2]), sys.argv[3]))))
+        print(json.dumps(str(download_video(
+            sys.argv[1], Path(sys.argv[2]), sys.argv[3],
+            cookie_file=sys.argv[4] if len(sys.argv) > 4 else None
+        ))))
     except (DownloadError, TransportError, OSError, subprocess.CalledProcessError) as exc:
         message = str(exc)
         if any(term in message.lower() for term in (
